@@ -29,7 +29,7 @@ const DEFAULTS = {
   showTracks: true, showRadar: false, radarAllTracks: false, showLowConf: false, showObjectStats: false, objectMode: 'world',
   laneHeadingSign: 1, laneCurvatureSign: 1, objectHeadingSign: 1, laneConfThreshold: LANE_CONF_THRESHOLD,
   showFps: true, renderScale: 'auto', showMusic: true, showNav: true, demoInfotainment: false, demoCarState: false, carDemo: false,
-  calibration: true, mapPrefetchKm: 25, mapSource: 'auto', osKey: '', osCap: 5000, positionSource: 'car', roadcam: 'mirror', groundStyle: 'perforated',
+  calibration: true, mapPrefetchKm: 25, mapSource: 'auto', osKey: '', osCap: 5000, positionSource: 'car', systemBars: false, roadcam: 'mirror', groundStyle: 'perforated',
   layout: 'auto', drum: false, driverSide: 'auto',
 };
 
@@ -121,6 +121,7 @@ class App {
     this.deviceFix = null;         // the last one, or {error}, with rx (Date.now()) for the settings' status
     window.addEventListener('webhud:location', (e) => this.onDeviceLocation(e.detail));
     this.applyPositionSource();
+    this.applySystemBars();
     let last = performance.now();
     const loop = (now) => {
       requestAnimationFrame(loop);   // schedule first: one bad frame must not stop the HUD
@@ -165,6 +166,7 @@ class App {
     if (key === 'mapPrefetchKm') this.worker.postMessage({ type: 'mapPrefetch', km: Number(value) });
     if (key === 'mapSource' || key === 'osKey' || key === 'osCap') this.postOs(this.worker);
     if (key === 'positionSource') this.applyPositionSource();
+    if (key === 'systemBars') this.applySystemBars();
     if (key === 'layout' || key === 'drum') this.updateLayout();
     if (!this.car.apa) this.scene.update(this.state, this.settings);
     if (this.ui.isOpen && this.ui.tab === 'display') this.ui.show('display', true);
@@ -194,6 +196,12 @@ class App {
     this.scene.setTheme(dark);
     // the Android app starts in this theme next time (its loading screen and background), see MainActivity
     try { window.WebHudApp?.setTheme(t); } catch { /* not in the app */ }
+  }
+
+  // Android's status and navigation bars shown around the HUD, or full screen (the default); the app keeps the
+  // choice for its next start too (MainActivity)
+  applySystemBars() {
+    try { window.WebHudApp?.setSystemBars?.(!!this.settings.systemBars); } catch { /* not in the app */ }
   }
 
   // ---- position source ------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -115,6 +116,15 @@ class MainActivity : Activity(), Link.Listener, Infotainment.Listener, CanBridge
         @JavascriptInterface
         fun canState(): String = CanBridge.snapshot()
 
+        /** Show Android's status and navigation bars (true) or keep the HUD full screen (false), from Display > General. */
+        @JavascriptInterface
+        fun setSystemBars(show: Boolean) {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            if (prefs.getBoolean(PREF_BARS, false) == show) return
+            prefs.edit().putBoolean(PREF_BARS, show).apply()
+            ui.post { applySystemBars() }
+        }
+
         /** The page's position source is this screen (true) or the car's telematics box: start or stop the location. */
         @JavascriptInterface
         fun setLocation(on: Boolean) {
@@ -174,7 +184,26 @@ class MainActivity : Activity(), Link.Listener, Infotainment.Listener, CanBridge
         HudListener.grantInBackground(this, link.root)
         HudService.start(this)   // also starts the CAN reader
         createWebView()
-        hideSystemBars()
+        // pad the HUD clear of the bars while they're shown; nothing while it's full screen
+        val root = findViewById<View>(android.R.id.content)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (!barsShown()) {
+                v.setPadding(0, 0, 0, 0)
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+                return@setOnApplyWindowInsetsListener WindowInsets.CONSUMED   // the page needn't pad for them again
+            } else {
+                @Suppress("DEPRECATION")
+                val rest = insets.run {
+                    v.setPadding(systemWindowInsetLeft, systemWindowInsetTop, systemWindowInsetRight, systemWindowInsetBottom)
+                    consumeSystemWindowInsets()
+                }
+                return@setOnApplyWindowInsetsListener rest
+            }
+            insets
+        }
+        applySystemBars()
         load()                   // the page is local: up at once, connected or not
     }
 
@@ -211,7 +240,7 @@ class MainActivity : Activity(), Link.Listener, Infotainment.Listener, CanBridge
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) applySystemBars()
     }
 
     // Android 8-12 only: from 13 back goes to the OnBackInvokedCallback registered in onCreate
@@ -483,20 +512,40 @@ class MainActivity : Activity(), Link.Listener, Infotainment.Listener, CanBridge
         dialog.show()
     }
 
-    private fun hideSystemBars() {
+    private fun barsShown() = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_BARS, false)
+
+    /**
+     * Full screen (the default), or with Android's status bar at the top and navigation bar at the bottom
+     * shown, as the page's Display > General > Android bars setting asks. The HUD always lays out behind
+     * the bars; while they're shown the content is padded clear of them (the insets listener in onCreate)
+     * over black, so the bars' light icons read in day and night alike.
+     */
+    private fun applySystemBars() {
+        val show = barsShown()
+        val root = findViewById<View>(android.R.id.content)
+        root.setBackgroundColor(if (show) Color.BLACK else Color.TRANSPARENT)
+        if (show) window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (Build.VERSION.SDK_INT >= 30) {
             @Suppress("DEPRECATION")   // a no-op from Android 15, where apps are always edge to edge
             window.setDecorFitsSystemWindows(false)
             window.insetsController?.apply {
-                hide(WindowInsets.Type.systemBars())
-                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (show) {
+                    show(WindowInsets.Type.systemBars())
+                    systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
+                    setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+                } else {
+                    hide(WindowInsets.Type.systemBars())
+                    systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
             }
         } else {
+            val layout = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+            window.decorView.systemUiVisibility = if (show) layout
+                else layout or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
         }
+        root.requestApplyInsets()
     }
 
     private companion object {
@@ -508,6 +557,7 @@ class MainActivity : Activity(), Link.Listener, Infotainment.Listener, CanBridge
         const val REQUEST_LOCATION = 2
         const val PREFS = "page"
         const val PREF_THEME = "theme"   // the page's theme setting: auto, light or dark
+        const val PREF_BARS = "systemBars"   // show Android's status and navigation bars instead of full screen
         val THEMES = setOf("auto", "light", "dark")
     }
 }
