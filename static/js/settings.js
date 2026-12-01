@@ -403,6 +403,11 @@ export class Settings {
         'middle, only the speed, gear, steering, set speed and limit in the driver\'s corner and the battery and power in the other. Auto picks it ' +
         'when the window is a band that leaves most of the screen\'s height to something else.'),
       this.app.segmented([['auto', 'Auto'], ['standard', 'Standard'], ['wide', 'Wide strip']], s.layout || 'auto', v => set('layout', v))));
+    body.append(el('div.section', el('h3', 'Android bars'),
+      el('p.desc', 'Full screen hides Android\'s status bar at the top and its navigation bar at the bottom (swipe from an edge to see them ' +
+        'for a moment, or swipe up with three fingers to show them for five seconds). Shown keeps them on screen, with the HUD fitted ' +
+        'between them. Swiping down with three fingers opens these settings either way. Needs the HUD\'s Android app on the car\'s screen.'),
+      this.app.segmented([['off', 'Full screen'], ['on', 'Shown']], s.systemBars ? 'on' : 'off', v => set('systemBars', v === 'on'))));
     body.append(el('div.section', el('h3', 'Drum horizon'),
       el('p.desc', 'In the wide strip: the road bends over a drum under the car and falls away ahead to a close horizon, as in the ' +
         'Fisker concept\'s renders. The chase view sits lower to look over it. Flat again while the car controls are open.'),
