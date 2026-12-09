@@ -316,6 +316,8 @@ BO_ 337 MCU_R_0x151: 8 GW
  SG_ MCU_R_SlipCtrlActMode : 60|2@0+ (1,0) [0|3] "" ICC
  SG_ MCU_R_AlrmLamp_FS : 61|1@0+ (1,0) [0|1] "" ICC
  SG_ MCU_R_HVChkEndFlg : 63|1@0+ (1,0) [0|1] "" ICC
+
+BO_ 345 ACU_0x159: 8 GW
  SG_ ACU_159_CheckSum : 7|8@0+ (1,0) [0|255] "" ICC
  SG_ ACU_159_AliveCounter : 11|4@0+ (1,0) [0|14] "" ICC
  SG_ ACU_Pass_OCS_St : 13|2@0+ (1,0) [0|3] "" ICC
@@ -3286,17 +3288,18 @@ CM_ SG_ 337 MCU_R_HVActvDchaSts "High-voltage active discharge state of rear MCU
 CM_ SG_ 337 MCU_R_SlipCtrlActMode "the Anti-Slip Control (ASC or ASR on german) state";
 CM_ SG_ 337 MCU_R_AlrmLamp_FS "Warning lamp_rear drive motor (functional safety)";
 CM_ SG_ 337 MCU_R_HVChkEndFlg "High voltage detection completion flag of rear drive motor controllerMCURHVCheckStates";
-CM_ SG_ 337 ACU_159_CheckSum "ACU_0x159_Message Checksum ( E2E data ID: 0x97)";
-CM_ SG_ 337 ACU_159_AliveCounter "ACU_0x159_Message counterACU_159_AliveCounter";
-CM_ SG_ 337 ACU_Pass_OCS_St "Passenger Occupant Status OCS (not for China)";
-CM_ SG_ 337 ACU_AirBagSysAlrmLampSts "State of warning lamp of airbag system";
-CM_ SG_ 337 ACU_Pass_Airbag_LED "Passenger LED Status";
-CM_ SG_ 337 ACU_Drvr_Occpt_St "Driver Occupant Status";
-CM_ SG_ 337 ACU_BucSwtStFrntDrvr "Buckle switch state front driver";
-CM_ SG_ 337 ACU_BucSwtStFrntPass "Buckle switch state front passenger";
-CM_ SG_ 337 ACU_SeatTrkPosnSwtFrntDrvr "Seat Track Position Sensor Front Driver";
-CM_ SG_ 337 ACU_SeatTrkPosnSwtFrntPass "Seat Track Position Sensor Front Passenger";
 CM_ BO_ 337 "IBUS1, cyclic every 10 ms, sent by GW";
+CM_ SG_ 345 ACU_159_CheckSum "ACU_0x159_Message Checksum ( E2E data ID: 0x97)";
+CM_ SG_ 345 ACU_159_AliveCounter "ACU_0x159_Message counterACU_159_AliveCounter";
+CM_ SG_ 345 ACU_Pass_OCS_St "Passenger Occupant Status OCS (not for China)";
+CM_ SG_ 345 ACU_AirBagSysAlrmLampSts "State of warning lamp of airbag system";
+CM_ SG_ 345 ACU_Pass_Airbag_LED "Passenger LED Status";
+CM_ SG_ 345 ACU_Drvr_Occpt_St "Driver Occupant Status";
+CM_ SG_ 345 ACU_BucSwtStFrntDrvr "Buckle switch state front driver";
+CM_ SG_ 345 ACU_BucSwtStFrntPass "Buckle switch state front passenger";
+CM_ SG_ 345 ACU_SeatTrkPosnSwtFrntDrvr "Seat Track Position Sensor Front Driver";
+CM_ SG_ 345 ACU_SeatTrkPosnSwtFrntPass "Seat Track Position Sensor Front Passenger";
+CM_ BO_ 345 "IBUS1, cyclic every 100 ms, sent by GW";
 CM_ SG_ 372 TBOX_174_CheckSum "TBOX_174_message checksum (E2E Data ID: 0x66)";
 CM_ SG_ 372 TBOX_174_AliveCounter "TBOX_174_message counter";
 CM_ SG_ 372 TBOX_XAcce "X Acceleration";
@@ -5658,6 +5661,7 @@ BA_ "GenMsgCycleTime" BO_ 276 20;
 BA_ "GenMsgCycleTime" BO_ 277 10;
 BA_ "GenMsgCycleTime" BO_ 336 10;
 BA_ "GenMsgCycleTime" BO_ 337 10;
+BA_ "GenMsgCycleTime" BO_ 345 100;
 BA_ "GenMsgCycleTime" BO_ 372 100;
 BA_ "GenMsgCycleTime" BO_ 373 100;
 BA_ "GenMsgCycleTime" BO_ 374 100;
@@ -6089,14 +6093,14 @@ VAL_ 337 MCU_R_HVActvDchaSts 0 "Not_discharged" 1 "Discharging" 2 "Discharge_com
 VAL_ 337 MCU_R_SlipCtrlActMode 0 "Slip_control_deactivated" 1 "Slip_control_idling" 2 "Slip_control_working" 3 "Fault" ;
 VAL_ 337 MCU_R_AlrmLamp_FS 0 "Disable" 1 "Enable" ;
 VAL_ 337 MCU_R_HVChkEndFlg 0 "Not_completed" 1 "Completed" ;
-VAL_ 337 ACU_Pass_OCS_St 0 "Seat_not_occupied" 1 "Seat_occupied" 2 "Fault" 3 "Invalid" ;
-VAL_ 337 ACU_AirBagSysAlrmLampSts 0 "Warning_lamp_off" 1 "Warning_lamp_on" 2 "Warning_lamp_blinking" 3 "Invalid" ;
-VAL_ 337 ACU_Pass_Airbag_LED 0 "LED_1_2_OFF/OFF" 1 "LED_1_2_ON/OFF" 2 "LED_1_2_OFF/ON" 3 "LED_1_2_ON/ON" 4 "LED_1_2_Blinking" 7 "Invalid" ;
-VAL_ 337 ACU_Drvr_Occpt_St 0 "Seat_not_occupied" 1 "Seat_occupied" 2 "Fault" 3 "invalid" ;
-VAL_ 337 ACU_BucSwtStFrntDrvr 0 "Buckled" 1 "Not_Buckled" 2 "Fault" 3 "Invalid" ;
-VAL_ 337 ACU_BucSwtStFrntPass 0 "Buckled" 1 "Not_Buckled" 2 "Fault" 3 "Invalid" ;
-VAL_ 337 ACU_SeatTrkPosnSwtFrntDrvr 0 "Seat_not_formost_position" 1 "Seat_formost_position" 2 "Fault" 3 "Invalid" ;
-VAL_ 337 ACU_SeatTrkPosnSwtFrntPass 0 "Seat_not_formost_position" 1 "Seat_formost_position" 2 "Fault" 3 "Invalid" ;
+VAL_ 345 ACU_Pass_OCS_St 0 "Seat_not_occupied" 1 "Seat_occupied" 2 "Fault" 3 "Invalid" ;
+VAL_ 345 ACU_AirBagSysAlrmLampSts 0 "Warning_lamp_off" 1 "Warning_lamp_on" 2 "Warning_lamp_blinking" 3 "Invalid" ;
+VAL_ 345 ACU_Pass_Airbag_LED 0 "LED_1_2_OFF/OFF" 1 "LED_1_2_ON/OFF" 2 "LED_1_2_OFF/ON" 3 "LED_1_2_ON/ON" 4 "LED_1_2_Blinking" 7 "Invalid" ;
+VAL_ 345 ACU_Drvr_Occpt_St 0 "Seat_not_occupied" 1 "Seat_occupied" 2 "Fault" 3 "invalid" ;
+VAL_ 345 ACU_BucSwtStFrntDrvr 0 "Buckled" 1 "Not_Buckled" 2 "Fault" 3 "Invalid" ;
+VAL_ 345 ACU_BucSwtStFrntPass 0 "Buckled" 1 "Not_Buckled" 2 "Fault" 3 "Invalid" ;
+VAL_ 345 ACU_SeatTrkPosnSwtFrntDrvr 0 "Seat_not_formost_position" 1 "Seat_formost_position" 2 "Fault" 3 "Invalid" ;
+VAL_ 345 ACU_SeatTrkPosnSwtFrntPass 0 "Seat_not_formost_position" 1 "Seat_formost_position" 2 "Fault" 3 "Invalid" ;
 VAL_ 440 ESP_ModFbSig 0 "Init" 1 "Normal" 2 "Sport" 7 "Invalid" ;
 VAL_ 440 ESP_ModSwtAllw 0 "Not_Allowed" 1 "Allowed" ;
 VAL_ 440 ESP_ActvVehHldFlg 0 "False" 1 "True" ;

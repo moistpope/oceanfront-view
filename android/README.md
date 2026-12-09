@@ -156,7 +156,8 @@ of the IDs in `CanIds.RX` never arrive, and what reads them stays empty or falls
   wheel speed (0x318) and turns with the GPS course from the TBOX fixes (0x526 on IBUS2, which do
   arrive), so the map turns a little after the car does (`pose.js`, `Q_YAW_NOGYRO`); with a comma its
   `carState` yaw rate is used, as before. Also the steering angle (0x1C2), the other yaw-sensor and ESP
-  messages (0x113–0x115, 0x1B8), the motors (0x150, 0x151), the TBOX's other messages (0x46B–0x473,
+  messages (0x113–0x115, 0x1B8), the motors (0x150, 0x151), the airbag unit's seatbelt and occupancy
+  states (0x159), the TBOX's other messages (0x46B–0x473,
   0x4F9: its fixes are then taken as good, with the default accuracy), the liftgate position (0x471) and
   the seat and mirror positions (0x4F3, 0x4F5).
 - IBUS2: the battery current and pack voltage (0xE9: the power still shows, from 0x554), the charging
@@ -165,8 +166,8 @@ of the IDs in `CanIds.RX` never arrive, and what reads them stays empty or falls
   0x2C7–0x2EA; with a comma those come from the ADAS bus instead).
 
 With a comma connected, the gateway's copies on the ADAS bus fill most of this back in
-(`merge.js` `GATEWAY_COPIES`): the yaw, ESP (not 0x1B8) and front-motor messages, the TBOX heading, the steering
-angle, the liftgate and the ADASIS messages, and (from the ADAS module itself) the parking-assist slots
+(`merge.js` `GATEWAY_COPIES`): the yaw, ESP (not 0x1B8) and motor messages, the seatbelt states, the TBOX
+heading, the steering angle, the liftgate and the ADASIS messages, and (from the ADAS module itself) the parking-assist slots
 and status. The seats and mirrors, the TBOX's fix quality, the battery current, the charging times and
 the odometer aren't on the ADAS bus, so they stay empty with a comma too.
 

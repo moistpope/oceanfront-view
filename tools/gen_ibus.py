@@ -50,7 +50,7 @@ KT_OUT = os.path.join(ROOT, "android", "app", "src", "main", "java", "ai", "sunn
 # ADAS_* message of the world DBC that is there), the battery and charging, the window positions and the
 # odometer; IBUS1 the body, chassis, climate, seats, lamps, gear and drive.
 RX = {
-  "IBUS1": [0x112, 0x113, 0x114, 0x115, 0x150, 0x151, 0x1B8, 0x1C2, 0x234, 0x2F4, 0x2F5, 0x318, 0x333, 0x335, 0x343, 0x358, 0x364,
+  "IBUS1": [0x112, 0x113, 0x114, 0x115, 0x150, 0x151, 0x159, 0x1B8, 0x1C2, 0x234, 0x2F4, 0x2F5, 0x318, 0x333, 0x335, 0x343, 0x358, 0x364,
             0x373, 0x378, 0x471, 0x4F3, 0x4F5, 0x4F9, 0x512, 0x518, 0x554, 0x5EA,
             # the telematics box's fused heading and GPS fix quality (pose.js)
             0x179, 0x46B, 0x46D, 0x46F, 0x472, 0x473,
@@ -105,13 +105,15 @@ def read_matrix(path: str, bus: str) -> list[dict]:
   msgs, cur = [], None
   for r in rows[2:]:
     r = list(r) + [None] * (len(hdr) - len(r))
-    if r[0]:
+    # a message row has its ID; the IBUS1 matrix leaves the name out of one (0x159, ACU_0x159), which
+    # message_name() then makes from its signals' prefix rather than folding them into the message before
+    if r[0] or (r[2] and not r[6]):
       cur = None
       try:
         addr = int(str(r[2]), 16)
       except ValueError:
         continue
-      cur = {"bus": bus, "name": str(r[0]).strip(), "addr": addr, "send": str(r[3] or ""), "cycle": int(r[4] or 0), "len": int(r[5] or 8),
+      cur = {"bus": bus, "name": str(r[0] or "").strip(), "addr": addr, "send": str(r[3] or ""), "cycle": int(r[4] or 0), "len": int(r[5] or 8),
              "e2e": int(r[30] or 0), "tx": [nodes[i] for i in nodes if r[i] == "s"], "signals": []}
       msgs.append(cur)
     elif r[6] and cur is not None:

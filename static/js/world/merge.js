@@ -24,14 +24,14 @@ const OFFSET_RELAX = 0.02;           // per tick, toward a larger offset (the mi
 const ACTIVE_S = 1.0;                // the comma counts as merged this long after its last tick
 
 // Gateway copies on the comma's vehicle bus (bus 0) of messages Pulse's default filters drop on IBUS1/IBUS2
-// (android/README.md): yaw and ESP, the front motor, the TBOX heading, steering, the liftgate and the ADASIS
-// horizon. Not the rear motor (0x151): the IBUS DBC has ACU_0x159's signals folded into it (as the IBUS1
-// matrix lists them), so a real 0x151 would decode as a seatbelt state. The rest of the lost list (seats,
-// mirrors, TBOX fix quality, battery current, charging times, odometer) isn't on the ADAS bus at all, so a
-// comma can't give it either.
+// (android/README.md): yaw and ESP, the motors, the airbag unit's seatbelt and occupancy states, the TBOX
+// heading, steering, the liftgate and the ADASIS horizon. The rest of the lost list (seats, mirrors, TBOX
+// fix quality, battery current, charging times, odometer) isn't on the ADAS bus at all, so a comma can't
+// give it either.
 export const GATEWAY_COPIES = new Set([
   0x112, 0x113, 0x114, 0x115,     // YRS yaw/accel, ESP
-  0x150,                          // front motor
+  0x150, 0x151,                   // front and rear motor
+  0x159,                          // ACU seatbelt buckles, occupancy, airbag lamp
   0x179,                          // TBOX fused heading
   0x1C2,                          // EPS steering angle, lateral-control state
   0x471,                          // liftgate
