@@ -457,6 +457,38 @@ export const RX_MESSAGES = [
     { name: 'VCU_ActEgyCnsTyp', start: 53, len: 2, res: 1, off: 0, init: 0, enum: {0: "Default", 1: "Active_(Power_consumption_W)", 2: "Inactive_(energy_consumption_Wh_per_km)", 3: "Invalid"} },
     { name: 'VCU_ChrgModChrgEffCnseEgyPerc', start: 51, len: 12, res: 0.1, off: 0, init: 0 },
   ]},
+  { bus: 'IBUS1', addr: 0x268, name: 'ESP_0x268', cycleMs: 20, signals: [
+    { name: 'ESP_DynoModSts', start: 13, len: 2, res: 1, off: 0, init: 0, enum: {0: "Initial", 1: "On", 2: "Off", 3: "Invalid"} },
+    { name: 'ESP_SysSts_EPB', start: 18, len: 3, res: 1, off: 0, init: 0, enum: {0: "Undefined", 1: "Released_caliper_is_released", 2: "Closed_caliper_is_clamped", 3: "Releasing_caliper_is_being_released", 4: "Locking_caliper_is_clamping"} },
+    { name: 'ESP_FltIndcn_EPB', start: 20, len: 2, res: 1, off: 0, init: 0, enum: {0: "Available", 1: "Not_Available", 2: "In_Diagnosis", 3: "Reserved"} },
+    { name: 'ESP_Actvndcn_EPB', start: 22, len: 2, res: 1, off: 0, init: 0, enum: {0: "Off", 1: "On", 2: "Flash", 3: "Reserved"} },
+    { name: 'EPB_WarnMsg01', start: 23, len: 1, res: 1, off: 0, init: 0, enum: {0: "Off", 1: "Press_The_Brake_Pedal_First,_Then_Release_The_APB_Button"} },
+    { name: 'EPB_WarnMsg02', start: 24, len: 1, res: 1, off: 0, init: 0, enum: {0: "Off", 1: "Press_Keep_The_Seatbelt_Attached_And_The_Door_Closed"} },
+    { name: 'ESP_YawRateStabnAvl', start: 25, len: 1, res: 1, off: 0, init: 0, enum: {0: "None", 1: "Full"} },
+    { name: 'EPB_WarnMsg04', start: 26, len: 1, res: 1, off: 0, init: 0, enum: {0: "Off", 1: "Park_The_Car_On_The_Slope_With_Gentle_Incline"} },
+    { name: 'ESP_EPBSwtichPosition', start: 29, len: 2, res: 1, off: 0, init: 0, enum: {0: "Neutral", 1: "Release", 2: "Apply", 3: "Reserved"} },
+    { name: 'ESP_EPBSwtichPositionValid', start: 31, len: 2, res: 1, off: 0, init: 0, enum: {0: "Initializing", 1: "Valid", 2: "Invalid", 3: "Reserved"} },
+  ]},
+  { bus: 'IBUS1', addr: 0x2AC, name: 'VCU_IBS_BZE1', cycleMs: 100, signals: [
+    { name: 'IBS_StateOfCharge', start: 7, len: 8, res: 0.5, off: 0, init: 255, enum: {255: "SNA"} },
+    { name: 'IBS_StateOfHealth', start: 15, len: 8, res: 0.5, off: 0, init: 255, enum: {255: "SNA"} },
+    { name: 'IBS_EstVoltaDrop', start: 23, len: 8, res: 0.05, off: 0, init: 255, enum: {255: "SNA"} },
+    { name: 'IBS_OptChargeVolt', start: 31, len: 8, res: 0.05, off: 5, init: 255, enum: {255: "SNA"} },
+    { name: 'IBS_AvgRi', start: 39, len: 16, res: 0.01, off: 0, init: 65535, enum: {65535: "SNA"} },
+  ]},
+  { bus: 'IBUS1', addr: 0x383, name: 'MCU_F_0x383', cycleMs: 100, signals: [
+    { name: 'MCU_F_ParkLockStatus_EV', start: 15, len: 4, res: 1, off: 0, init: 0, enum: {0: "Setup", 1: "Normal", 2: "Ready_for_shutdown", 3: "Shutdown_active", 4: "Shutdown_finished", 5: "Teachin_start_condition_failed", 6: "Teachin_start_conditions_ok", 7: "Teachin_active", 8: "Teachin_failed", 15: "Error"} },
+    { name: 'MCU_F_PrkLckStatNrmlOp_EV', start: 18, len: 3, res: 1, off: 0, init: 0, enum: {0: "state_undefined", 1: "Parklock_engaged", 2: "Parklock_disengaged", 5: "Parklock_in_Transition", 6: "Reserved", 7: "Error"} },
+  ]},
+  { bus: 'IBUS1', addr: 0x62F, name: 'TBOX_0x62F', cycleMs: 1000, signals: [
+    { name: 'TBOX_ZoneT', start: 7, len: 7, res: 15, off: -720, init: 48 },
+    { name: 'TBOX_CrtTi_Day', start: 23, len: 5, res: 1, off: 1, init: 0, enum: {0: "Day1", 30: "Day31"} },
+    { name: 'TBOX_CrtTi_Hr', start: 31, len: 5, res: 1, off: 0, init: 0, enum: {0: "Hour_0", 23: "Hour_23"} },
+    { name: 'TBOX_CrtTi_Mins', start: 37, len: 6, res: 1, off: 0, init: 0, enum: {0: "Mintue_0", 59: "Mintue_59"} },
+    { name: 'TBOX_CrtTi_Yr', start: 47, len: 8, res: 1, off: 2015, init: 0, enum: {0: "Year_2015", 255: "Year2270"} },
+    { name: 'TBOX_CrtTi_Mth', start: 55, len: 4, res: 1, off: 1, init: 0, enum: {0: "January", 11: "December"} },
+    { name: 'TBOX_CrtTi_Sec', start: 63, len: 6, res: 1, off: 0, init: 0, enum: {0: "Second_0", 59: "Second_59"} },
+  ]},
   { bus: 'IBUS2', addr: 0xE9, name: 'BMS_ActualPack_U_I', cycleMs: 20, signals: [
     { name: 'BMS_Bat_HVmeasure_Current', start: 39, len: 16, res: 0.05, off: 0, signed: true, init: 0 },
     { name: 'BMS_Bat_Hvmeasure_V_Pack', start: 55, len: 16, res: 0.01, off: 0, init: 0 },
@@ -770,6 +802,40 @@ export const RX_MESSAGES = [
     { name: 'ICC_MetaSpdUnits', start: 60, len: 1, res: 1, off: 0, init: 0, enum: {0: "Kilometers_Per_Hour_(km/h)", 1: "Miles_Per_Hour_(mph)_Default_is_0"} },
     { name: 'ICC_Reserved', start: 63, len: 3, res: 1, off: 0, init: 0 },
   ]},
+  { bus: 'IBUS2', addr: 0x332, name: 'ESP_0x332', cycleMs: 50, signals: [
+    { name: 'ESP_EmgyBrkLi', start: 12, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Active", 1: "Active"} },
+    { name: 'ESP_BrkLiReq', start: 13, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Illuminate", 1: "Illuminate"} },
+    { name: 'ESP_OTAInhbRdy', start: 15, len: 2, res: 1, off: 0, init: 0, enum: {0: "Initial", 1: "Inhibit", 2: "Not_Inhibit", 3: "Invalid"} },
+    { name: 'ESP_ActvIndcn_HHC', start: 16, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Active", 1: "Active"} },
+    { name: 'ESP_FltIndcn_HHC', start: 17, len: 1, res: 1, off: 0, init: 0, enum: {0: "Available", 1: "Not_Available"} },
+    { name: 'ESP_ActvIndcn_AVH', start: 18, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Active", 1: "Active"} },
+    { name: 'ESP_SwtIndcn_AVH', start: 19, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Standby", 1: "Standby"} },
+    { name: 'ESP_FltIndcn_AVH', start: 20, len: 1, res: 1, off: 0, init: 0, enum: {0: "Available", 1: "Not_Available"} },
+    { name: 'ESP_ActvIndcn_CDP', start: 23, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Active", 1: "Active"} },
+    { name: 'ESP_FltIndcn_CDP', start: 24, len: 1, res: 1, off: 0, init: 0, enum: {0: "Available", 1: "Not_Available"} },
+    { name: 'ESP_ActvIndcn_HBB', start: 25, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_Active", 1: "Active"} },
+    { name: 'ESP_Sts_HBB', start: 27, len: 2, res: 1, off: 0, init: 0, enum: {0: "HBB_Normal_Mode", 1: "HBB_FailedBoost", 2: "HBB_FailedBoostBackup", 3: "HBB_Disabled"} },
+    { name: 'ESP_BrkPadWearWarn', start: 30, len: 3, res: 1, off: 0, init: 0, enum: {0: "init_not_active", 1: "FA_active", 2: "RA_active", 3: "FA_RA_active", 4: "fault", 7: "Invalid"} },
+  ]},
+  { bus: 'IBUS2', addr: 0x345, name: 'BCM_0x345', cycleMs: 50, signals: [
+    { name: 'BCM_OutpValResl_HUD', start: 12, len: 1, res: 1, off: 0, init: 0, enum: {0: "HUD_Measuring_Range_1(4cd/m2)", 1: "HUD_Measuring_Range_1(40cd/m2)"} },
+    { name: 'BCM_SunshadeRunngSts', start: 15, len: 3, res: 1, off: 0, init: 0, enum: {0: "Stopped", 1: "Opening_Slide", 2: "Closing_Slide", 3: "Reversing_(AP/Stall)", 4: "Moving_Uninitialized"} },
+    { name: 'BCM_RiSolaValr_RLS', start: 23, len: 8, res: 4.01575, off: 0, init: 0 },
+    { name: 'BCM_LeSolaValr_RLS', start: 31, len: 8, res: 4.01575, off: 0, init: 0 },
+    { name: 'BCM_WindshdHum_RLS', start: 39, len: 8, res: 0.5, off: 0, init: 0 },
+    { name: 'BCM_WindshdT_RLS', start: 47, len: 8, res: 0.5, off: -40, init: 0 },
+    { name: 'BCM_MeasdVal_HUD', start: 55, len: 8, res: 1, off: 0, init: 0 },
+    { name: 'BCM_SunshadePosnInfo', start: 63, len: 8, res: 1, off: 0, init: 0 },
+  ]},
+  { bus: 'IBUS2', addr: 0x582, name: 'ECC_0x582', cycleMs: 100, signals: [
+    { name: 'ECC_InsdT', start: 7, len: 8, res: 0.5, off: -48, init: 48, enum: {255: "Invalid"} },
+    { name: 'ECC_RemPwrCnsEstim', start: 15, len: 8, res: 0.05, off: 0, init: 0, enum: {255: "Invalid"} },
+    { name: 'ECC_RemTSetSts', start: 23, len: 8, res: 1, off: 0, init: 0, enum: {0: "Inactive", 36: "18??C", 37: "18.5??C", 38: "19??C", 39: "19.5??C", 40: "20??C", 41: "20.5??C", 42: "21??C", 43: "21.5??C", 44: "22??C", 45: "22.5??C", 46: "23??C", 47: "23.5??C", 48: "24??C", 49: "24.5??C", 50: "25??C", 51: "25.5??C", 52: "26??C", 53: "26.5??C", 54: "27??C", 55: "27.5??C", 56: "28??C", 57: "28.5??C", 58: "29??C", 59: "29.5??C", 60: "30??C", 61: "30.5??C", 62: "31??C", 63: "31.5??C", 64: "32??C", 255: "Invalid"} },
+    { name: 'ECC_RemDefrstSts', start: 24, len: 1, res: 1, off: 0, init: 0, enum: {0: "Off", 1: "On"} },
+    { name: 'ECC_BattFldLvlSnsrLamp', start: 26, len: 2, res: 1, off: 0, init: 0, enum: {0: "Lamp_off", 1: "Lamp_on", 2: "Reserved", 3: "Invalid"} },
+    { name: 'ECC_ResvOperTi', start: 39, len: 8, res: 1, off: 0, init: 0 },
+    { name: 'ECC_ParticleConc', start: 49, len: 10, res: 1, off: 0, init: 0 },
+  ]},
 ];
 
 // What the HUD may send: the head unit's control messages. `cyclic` ones the head unit also sends every cycleMs
@@ -886,5 +952,5 @@ export const TX_MESSAGES = [
 ];
 
 // What the app's CAN helper lets through (receive) and the only IDs it may send, per bus (CanIds.kt has the same).
-export const RX_IDS = { IBUS1: [0x112, 0x113, 0x114, 0x115, 0x150, 0x151, 0x159, 0x1B8, 0x1C2, 0x234, 0x2F4, 0x2F5, 0x318, 0x333, 0x335, 0x343, 0x358, 0x364, 0x373, 0x378, 0x471, 0x4F3, 0x4F5, 0x4F9, 0x512, 0x518, 0x554, 0x5EA, 0x179, 0x46B, 0x46D, 0x46F, 0x472, 0x473, 0x578, 0x579, 0x57A, 0x57B, 0x57C], IBUS2: [0xE9, 0x236, 0x321, 0x363, 0x369, 0x503, 0x504, 0x505, 0x580, 0x5A4, 0x630, 0x634, 0x641, 0x35B, 0x52A, 0x525, 0x526, 0x250, 0x251, 0x252, 0x255, 0x361, 0x362, 0x117, 0x118, 0x1C0, 0x20A, 0x20B, 0x20C, 0x20D, 0x20E, 0x20F, 0x210, 0x2C7, 0x2CA, 0x2CD, 0x2D0, 0x2D3, 0x2D6, 0x2D9, 0x2DC, 0x2DF, 0x2E2, 0x2E5, 0x2E8, 0x2E9, 0x2EA, 0x311, 0x313, 0x314, 0x315, 0x316, 0x317, 0x31A, 0x31B, 0x31C, 0x32B, 0x32D, 0x32F, 0x334, 0x339, 0x33B, 0x33D, 0x33F, 0x340, 0x342, 0x34B, 0x34D, 0x34F, 0x350, 0x351, 0x352, 0x353, 0x356, 0x359, 0x527] };
+export const RX_IDS = { IBUS1: [0x112, 0x113, 0x114, 0x115, 0x150, 0x151, 0x159, 0x1B8, 0x1C2, 0x234, 0x2F4, 0x2F5, 0x318, 0x333, 0x335, 0x343, 0x358, 0x364, 0x373, 0x378, 0x471, 0x4F3, 0x4F5, 0x4F9, 0x512, 0x518, 0x554, 0x5EA, 0x179, 0x46B, 0x46D, 0x46F, 0x472, 0x473, 0x578, 0x579, 0x57A, 0x57B, 0x57C, 0x268, 0x2AC, 0x383, 0x62F], IBUS2: [0xE9, 0x236, 0x321, 0x363, 0x369, 0x503, 0x504, 0x505, 0x580, 0x5A4, 0x630, 0x634, 0x641, 0x35B, 0x52A, 0x525, 0x526, 0x250, 0x251, 0x252, 0x255, 0x361, 0x362, 0x117, 0x118, 0x1C0, 0x20A, 0x20B, 0x20C, 0x20D, 0x20E, 0x20F, 0x210, 0x2C7, 0x2CA, 0x2CD, 0x2D0, 0x2D3, 0x2D6, 0x2D9, 0x2DC, 0x2DF, 0x2E2, 0x2E5, 0x2E8, 0x2E9, 0x2EA, 0x311, 0x313, 0x314, 0x315, 0x316, 0x317, 0x31A, 0x31B, 0x31C, 0x32B, 0x32D, 0x32F, 0x334, 0x339, 0x33B, 0x33D, 0x33F, 0x340, 0x342, 0x34B, 0x34D, 0x34F, 0x350, 0x351, 0x352, 0x353, 0x356, 0x359, 0x527, 0x332, 0x345, 0x582] };
 export const TX_IDS = { IBUS1: [0x4E, 0x530, 0x534, 0x90, 0x528, 0x533, 0x52], IBUS2: [] };

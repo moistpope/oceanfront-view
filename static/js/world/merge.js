@@ -36,7 +36,39 @@ export const GATEWAY_COPIES = new Set([
   0x1C2,                          // EPS steering angle, lateral-control state
   0x471,                          // liftgate
   0x250, 0x251, 0x252, 0x255, 0x361,   // ICC ADASIS horizon
+  0x059,                          // ACU crash and rollover status
+  0x1B8,                          // ESP hold, standstill, ESP mode, ACC/AEB ready
 ]);
+
+// Messages only on the ADAS bus, so not in the IBUS DBC at all: the page has them only from the comma's bus 0.
+// addCommaOnly() copies their definitions from the world DBC into the car's own decoder.
+export const COMMA_ONLY = new Set([
+  0x102,                          // VCU driver and coast (regen) torque requests
+  0x116,                          // ESP rear wheel speeds
+  0x120,                          // ESP master cylinder (brake) pressure, ABS active
+  0x125,                          // ESP wheel pulse counters
+  0x177, 0x178,                   // TBOX pitch, roll
+  0x1BA,                          // VCU accelerator pedal and its rate, total wheel torque
+  0x24C,                          // TBOX full GNSS status: satellites, accuracy, DOP, speed, course, time
+  0x2A6,                          // 12 V battery sensor flags (low voltage, defect, sulfation)
+  0x387,                          // steering wheel hands-on sensor
+]);
+
+// What the page takes from the comma's bus 0. While the car's own buses are live, the page asks the bridge for
+// only these there (worker.js commaWant): the rest of that bus it reads on IBUS already.
+export const COMMA_BUS0 = new Set([...GATEWAY_COPIES, ...COMMA_ONLY]);
+
+/** Copy the COMMA_ONLY messages from the world DBC into the car's own (IBUS) DBC, before its builder is made. */
+export function addCommaOnly(ibus, world) {
+  for (const addr of COMMA_ONLY) {
+    const m = world.messages.get(addr);
+    if (m && !ibus.messages.has(addr)) {
+      ibus.messages.set(addr, m);
+      ibus.byName[m.name] = m;
+    }
+  }
+  return ibus;
+}
 
 export class CommaMerge {
   /** local: the car's own StateBuilder (IBUS DBC, the radar's DBC, brand fisker). */
@@ -69,7 +101,7 @@ export class CommaMerge {
       const mine = [];
       for (const [addr, src, hex] of frames) {
         if (src === BUS_RADAR) mine.push([addr, hexToBytes(hex), src]);
-        else if ((src === BUS_CAM && native.get(addr) === BUS_CAM) || (src === BUS_PT && GATEWAY_COPIES.has(addr))) {
+        else if ((src === BUS_CAM && native.get(addr) === BUS_CAM) || (src === BUS_PT && COMMA_BUS0.has(addr))) {
           mine.push([addr, hexToBytes(hex), src]);
           this.seen.set(addr, wall);
         }

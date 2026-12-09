@@ -166,10 +166,13 @@ of the IDs in `CanIds.RX` never arrive, and what reads them stays empty or falls
   0x2C7–0x2EA; with a comma those come from the ADAS bus instead).
 
 With a comma connected, the gateway's copies on the ADAS bus fill most of this back in
-(`merge.js` `GATEWAY_COPIES`): the yaw, ESP (not 0x1B8) and motor messages, the seatbelt states, the TBOX
+(`merge.js` `GATEWAY_COPIES`): the yaw, ESP and motor messages, the seatbelt states, the TBOX
 heading, the steering angle, the liftgate and the ADASIS messages, and (from the ADAS module itself) the parking-assist slots
 and status. The seats and mirrors, the TBOX's fix quality, the battery current, the charging times and
-the odometer aren't on the ADAS bus, so they stay empty with a comma too.
+the odometer aren't on the ADAS bus, so they stay empty with a comma too. A comma also gives some
+messages that are on the ADAS bus only (`COMMA_ONLY`): brake pressure, rear wheel speeds and pulse counts,
+torque requests, accelerator pedal, the TBOX's full GNSS status and its pitch and roll, the 12 V battery
+sensor and the steering wheel's hands-on sensor.
 
 The helper's own `CAN_RAW` filters (`canbridge/main.go`) are per socket, on its own sockets only: they
 keep the IDs the app doesn't read from reaching it and change nothing in the driver or for other apps.

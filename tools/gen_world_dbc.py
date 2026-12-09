@@ -31,6 +31,11 @@ EXTRA_MESSAGES = {
   # horizon (position on path, segments, stubs, profiles, meta), for the page's pose estimator and map matcher
   "TBOX_0x174", "TBOX_0x175", "TBOX_0x176", "TBOX_0x179", "TBOX_0x525", "TBOX_0x526",
   "ICC_0x250", "ICC_0x251", "ICC_0x252", "ICC_0x255", "ICC_0x361", "ICC_0x362",
+  # only on the ADAS bus, so the page has them only from the comma (merge.js COMMA_ONLY): the TBOX's full GNSS
+  # status and its pitch/roll, ESP hold/standstill and wheel pulse counters, accelerator pedal and wheel torque,
+  # the 12 V battery sensor, crash status and the steering wheel's hands-on sensor
+  "TBOX_0x24C", "TBOX_0x177", "TBOX_0x178", "ESP_0x1B8", "ESP_0x125", "VCU_0x1BA", "VCU_IBS_STATUS", "ACU_0x59",
+  "HOD_LINADAS_A_01",
 }
 
 

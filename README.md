@@ -112,7 +112,11 @@ version, which the cars need to see an update (see [android/README.md](android/R
 - `GET|PUT /api/params`, `GET|PUT|DELETE /api/overrides`
 - `GET /api/ssh`, `POST|DELETE /api/ssh/authorize`
 - `GET /map/tile/<lat>/<lon>/<name>`, `GET /map/features/<klat>/<klon>`, `POST /map/prefetch`, `GET /map/status`
-- WebSocket `/ws`: `{type: hello}`, then `{type: tick, data: {now, reset?, can, op, mode, replay, server}}` at 20 Hz
+- WebSocket `/ws`: `{type: hello}`, then `{type: tick, data: {now, reset?, can, op, mode, replay, server}}` at 20 Hz.
+  The page may send `{type: want, bus0: [ids] | null}`: while live, only those IDs come from the comma's
+  vehicle bus (bus 0), so the app doesn't get again what it reads on IBUS; `null` asks for everything (and a
+  fresh snapshot). A bridge that predates it ignores it. The bridge sends busy 100 Hz status messages at the
+  tick rate (their latest frame per tick); what the page integrates or assembles from every frame comes whole.
 
 Writes are accepted only from private addresses and never cross-origin. CAN overrides, SSH keys and
 replay are refused while the car is moving.

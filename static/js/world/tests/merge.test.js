@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DBC, hexToBytes } from '../dbc.js';
 import { StateBuilder } from '../state.js';
-import { CommaMerge, COMMA_PREFER_S, GATEWAY_COPIES } from '../merge.js';
+import { CommaMerge, COMMA_PREFER_S, COMMA_ONLY, GATEWAY_COPIES, addCommaOnly } from '../merge.js';
 import { radarDbc, worldDbc } from './helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -82,6 +82,21 @@ test('a gateway copy on the comma\'s bus 0 is taken, and its IBUS copy is droppe
   const frames = [[YAW, hexToBytes(HEX8), 0], [ADASIS, hexToBytes(HEX8), 2], [SPEED, hexToBytes(HEX8), 0]];
   assert.deepEqual(m.filterIbus(frames, wall + 0.1).map(f => f[0]), [SPEED]);
   assert.deepEqual(m.filterIbus(frames, wall + COMMA_PREFER_S + 0.1).map(f => f[0]), [YAW, ADASIS, SPEED]);
+});
+
+test('the comma-only messages are in the world DBC, not on IBUS, and join the car\'s decoder', () => {
+  const ibus = new DBC(ibusText), world = worldDbc();
+  for (const addr of COMMA_ONLY) {
+    assert.ok(world.messages.get(addr), `0x${addr.toString(16)} in the world DBC`);
+    assert.ok(!ibus.messages.get(addr), `0x${addr.toString(16)} not on IBUS`);
+  }
+  const b = new StateBuilder(addCommaOnly(new DBC(ibusText), world), radarDbc(), { gearMsg: 0x234, staleS: 3.0 });
+  b.setBrand('fisker');
+  const m = new CommaMerge(b);
+  // ESP_0x120 with the master cylinder pressure valid and a raw pressure in it
+  m.feed({ now: 40, mode: 'live', can: [[40, [[0x120, 0, '0000000000000000'], [0x387, 0, '00d9f1ffffffff43']]]] }, 6000);
+  assert.equal(b.world.frames.get(0x120)[2], 0);
+  assert.equal(b.world.decoded(0x387).HOD_Detection, 1, 'hands on');
 });
 
 test('openpilot\'s services join the car\'s view; carParams leaves the decoder on', () => {

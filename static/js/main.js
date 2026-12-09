@@ -261,6 +261,7 @@ class App {
       if (msg.type === 'state') this.onState(msg.data);
       else if (msg.type === 'local') this.onLocal(msg.data);
       else if (msg.type === 'raw') this.ui.onRaw(msg.source, msg.data);
+      else if (msg.type === 'commaWant') { this.commaWant = msg.bus0; this.send({ type: 'want', bus0: msg.bus0 }); }
       else if (msg.type === 'ready') {
         this.workerReady = true;
         this.dbc = msg.dbc;
@@ -303,6 +304,7 @@ class App {
       this.connected = true;
       this.retry = 0;
       this.lastMsgAt = performance.now();
+      if (this.commaWant) this.send({ type: 'want', bus0: this.commaWant });   // a new connection starts with everything
       api('/api/params').then(p => { this.hud.isMetric = !!p.IsMetric; }).catch(() => {});
     };
     ws.onmessage = (ev) => {

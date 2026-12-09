@@ -24,7 +24,7 @@
 import { DBC, hexToBytes } from './dbc.js';
 import { StateBuilder, wireFrames } from './state.js';
 import { MapData, FEAT_DEG } from './mapdata.js';
-import { CommaMerge } from './merge.js';
+import { COMMA_BUS0, CommaMerge, addCommaOnly } from './merge.js';
 
 const RAW_RATE_HZ = 5;
 
@@ -105,6 +105,7 @@ let rawNext = 0;
 let calibrationOn = true;
 let positionSource = 'car';
 let early = [];
+let commaWant = null;        // what the bridge was last asked for on its bus 0 (null: everything)
 
 self.onmessage = (ev) => {
   const msg = ev.data;
@@ -116,7 +117,7 @@ self.onmessage = (ev) => {
       builder.setCalibration(calibrationOn);
       builder.setPositionSource(positionSource);
       if (msg.ibusDbc) {
-        local = new StateBuilder(new DBC(msg.ibusDbc), msg.radarDbc ? new DBC(msg.radarDbc) : null,
+        local = new StateBuilder(addCommaOnly(new DBC(msg.ibusDbc), builder.world.dbc), msg.radarDbc ? new DBC(msg.radarDbc) : null,
           { gearMsg: 0x234, staleS: LOCAL_STALE_S, mapData: new MapData(fetchTile, fetchFeatures, fetchPrefetch, fetchWays) });
         local.map.setPrefetchKm(prefetchKm);
         local.map.setOs(osFetch);
@@ -142,11 +143,13 @@ self.onmessage = (ev) => {
       if (local) {
         local.feedCan(merge.filterIbus(msg.frames.map(f => [f.addr, hexToBytes(f.data), f.bus === 'IBUS2' ? 2 : 0]), msg.t), msg.t);
         localT = msg.t;
+        updateCommaWant();
       }
     } else if (msg.type === 'raw') {
       rawAddrs = (msg.addrs || []).map(a => (typeof a === 'string' ? parseInt(a, 16) : a)).slice(0, 200);
       rawSource = msg.source === 'adas' ? 'adas' : 'ibus';
       rawNext = 0;
+      updateCommaWant();
     } else if (msg.type === 'calibration') {
       calibrationOn = !!msg.on;
       if (builder) builder.setCalibration(calibrationOn);
@@ -171,8 +174,20 @@ self.onmessage = (ev) => {
   }
 };
 
+// While the car's own buses are live, the page reads the comma's bus 0 only for what IBUS can't give (merge.js),
+// so it asks the bridge for just those there and saves the link and this worker the rest. Everything comes back
+// once IBUS goes quiet (the comma's own view takes over) or the signal browser watches the comma's ADAS bus.
+// A bridge that doesn't know the request ignores it and keeps sending everything.
+function updateCommaWant() {
+  const want = !!local && Date.now() / 1000 - localT <= LOCAL_QUIET_S && rawSource !== 'adas';
+  if (want === (commaWant !== null)) return;
+  commaWant = want ? [...COMMA_BUS0].sort((a, b) => a - b) : null;
+  self.postMessage({ type: 'commaWant', bus0: commaWant });
+}
+
 function onTick(tick) {
   const wall = Date.now() / 1000;
+  updateCommaWant();
   if (tick.reset) builder.reset();
   if (tick.brand !== undefined) builder.setBrand(tick.brand);
   for (const [t, frames] of tick.can || []) builder.feedCan(wireFrames(frames), t);
