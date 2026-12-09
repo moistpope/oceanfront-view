@@ -57,7 +57,7 @@ function route() {
 const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
 
 /** Drive `seconds` at v m/s; fixes (TBOX or device) are made from the position 0.2 s earlier. */
-async function drive(local, rt, { seconds = 30, v = 18, source = 'car' } = {}) {
+async function drive(local, rt, { seconds = 30, v = 18, source = 'car', gyro = true } = {}) {
   const kph = v / 1.031 * 3.6;
   let snap = null, lastHdg = rt.at(0).hdg;
   for (let t = 0; t <= seconds + 1e-9; t += 0.01) {
@@ -66,14 +66,14 @@ async function drive(local, rt, { seconds = 30, v = 18, source = 'car' } = {}) {
     lastHdg = here_.hdg;
     const frames = [
       { bus: 'IBUS1', addr: 0x318, data: enc(0x318, { ESP_VehSpd: kph, ESP_VehSpdVld: 1 }) },
-      { bus: 'IBUS1', addr: 0x112, data: enc(0x112, { YRS_YawRate: Math.max(-179, Math.min(179, w)) }) },
       { bus: 'IBUS1', addr: 0x234, data: enc(0x234, { VCU_GearSig: 4 }) },
     ];
+    if (gyro) frames.push({ bus: 'IBUS1', addr: 0x112, data: enc(0x112, { YRS_YawRate: Math.max(-179, Math.min(179, w)) }) });
     const tick = Math.round(t * 100) % 10 === 0;
     if (tick && source === 'car') {
       const p = rt.at(Math.max(0, v * (t - 0.2)));
-      frames.push({ bus: 'IBUS2', addr: 0x526, data: enc(0x526, { TBOX_GPSLati: p.lat, TBOX_GPSLongi: p.lon }) },
-                  { bus: 'IBUS1', addr: 0x179, data: enc(0x179, { TBOX_Heading: p.hdg, TBOX_HeadingStdDev: 0.2 }) });
+      frames.push({ bus: 'IBUS2', addr: 0x526, data: enc(0x526, { TBOX_GPSLati: p.lat, TBOX_GPSLongi: p.lon }) });
+      if (gyro) frames.push({ bus: 'IBUS1', addr: 0x179, data: enc(0x179, { TBOX_Heading: p.hdg, TBOX_HeadingStdDev: 0.2 }) });
     }
     // the worker feeds the decoder bus 0 for IBUS1 and 2 for IBUS2 (frames [[addr, bytes, bus]])
     local.feedCan(frames.map(f => [f.addr, f.data, f.bus === 'IBUS2' ? 2 : 0]), t);
@@ -91,12 +91,14 @@ async function drive(local, rt, { seconds = 30, v = 18, source = 'car' } = {}) {
 }
 
 describe('the car-only map pipeline (no comma)', () => {
-  for (const source of ['car', 'device']) {
-    test(`position source '${source}': pose anchored, tile loaded, map road matched`, async () => {
+  // gyro false: Pulse's CAN driver on its default acceptance filters, which drop the yaw rate (0x112) and the
+  // TBOX heading (0x179) on IBUS1; the wheel speed and the TBOX fixes (0x526 on IBUS2) still arrive
+  for (const [source, gyro] of [['car', true], ['device', true], ['car', false], ['device', false]]) {
+    test(`position source '${source}'${gyro ? '' : ', no yaw rate or heading'}: pose anchored, tile loaded, map road matched`, async () => {
       const rt = route();
       const local = carView();
       if (source === 'device') local.setPositionSource('device');
-      const snap = await drive(local, rt, { source });
+      const snap = await drive(local, rt, { source, gyro });
       const p = snap.pose;
       assert.equal(p.quality, 'gps', `pose quality ${p.quality}`);
       assert.ok(p.lat && p.lon, 'GPS-anchored origin');

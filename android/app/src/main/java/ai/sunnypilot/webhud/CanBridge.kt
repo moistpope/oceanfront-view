@@ -89,8 +89,7 @@ object CanBridge {
             return
         }
         running = true
-        val root = Link.get(context).root
-        thread(name = "webhud-can", isDaemon = true) { run(bin, root) }
+        thread(name = "webhud-can", isDaemon = true) { run(bin) }
     }
 
     @Synchronized
@@ -146,16 +145,12 @@ object CanBridge {
     /**
      * Runs the helper, and a new one whenever it ends. It ends on its own when its interfaces go away: Pulse's
      * app reloads the CAN driver (rmmod, insmod), which makes new interfaces (can1/can2, or can0/can1 on a
-     * Rock 5C) and puts the driver's own hardware
-     * filters back, so they're opened again first, every time.
+     * Rock 5C), so they're opened again, every time. The driver's hardware acceptance filters are Pulse's: the
+     * app leaves them alone (Pulse blocks apps that change them), so IDs they drop never arrive.
      */
-    private fun run(bin: String, root: RootShell) {
+    private fun run(bin: String) {
         var tries = 0
         while (running) {
-            // the chips' hardware filters, so every ID in CanIds.RX can reach the helper
-            val why = HwFilters.apply(root)
-            if (why == null) Log.i(TAG, "CAN hardware filters pass every ID we read")
-            else Log.w(TAG, "CAN hardware filters left as they are ($why): some read-outs stay empty")
             val startedAt = System.currentTimeMillis()
             try {
                 // which numbering this board uses, looked at again after each driver reload

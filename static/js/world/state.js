@@ -23,6 +23,7 @@ const ODOMETRY_CAN_S = 0.5;   // carState stands in for the CAN odometry once th
 // ADASBUS odometry: the signals carState itself uses (opendbc/car/fisker/carstate.py)
 const SPEED_MSG = 0x318, YAW_MSG = 0x112, GEAR_MSG = 0x214;
 const GEAR_REVERSE = 3;       // VCU_GearSig
+const NO_YAW_S = 1.0;         // s: the yaw rate quiet this long while the wheel speed isn't: odometry without it
 // The telematics box's GPS and heading (pose.js): the gateway mirrors them onto the ADAS bus and IBUS2/IBUS1,
 // the fix quality (0x46F/0x472) only onto IBUS1
 const GPS_MSG = 0x526, HEADING_MSG = 0x179, INS_MSG = 0x174, GPS_FIX_MSG = 0x46F, GPS_ACC_MSG = 0x472;
@@ -155,14 +156,19 @@ export class StateBuilder {
 
   _odometryFromCan(t) {
     const spd = this.world.frames.get(SPEED_MSG), yaw = this.world.frames.get(YAW_MSG);
-    if (spd === undefined || yaw === undefined || Math.max(spd[1], yaw[1]) !== t || t - Math.min(spd[1], yaw[1]) > 0.1) return;   // nothing new in this batch, or one of the two has gone quiet
+    if (spd === undefined) return;
+    // the yaw rate counts while it keeps up with the wheel speed; without it (Pulse's CAN driver on its default
+    // filters drops 0x112 on IBUS1) the pose runs on the wheel speed alone and turns with the GPS course
+    const gyro = yaw !== undefined && Math.abs(spd[1] - yaw[1]) <= 0.1;
+    if (gyro ? Math.max(spd[1], yaw[1]) !== t : (spd[1] !== t || (yaw !== undefined && t - yaw[1] < NO_YAW_S))) return;   // nothing new in this batch, or the yaw rate only just went quiet
+    if (!gyro && t - (this.serviceT.carState ?? -1e9) <= ODOMETRY_CAN_S) return;   // the comma's carState has a yaw rate: that leads
     let vRaw = this.world.decoded(SPEED_MSG, t).ESP_VehSpd / 3.6;
     const gear = this.world.decoded(this.gearMsg, t);
     if (gear !== null && Math.trunc(gear.VCU_GearSig) === GEAR_REVERSE) vRaw = -vRaw;
-    const w = this.world.decoded(YAW_MSG, t).YRS_YawRate * Math.PI / 180;
-    this.model.odo.update(t, vRaw * this.model.calib.speedScale, w);
+    const w = gyro ? this.world.decoded(YAW_MSG, t).YRS_YawRate * Math.PI / 180 : null;
     this.pose.predict(t, vRaw, w);
-    this._odoCanT = t;
+    this.model.odo.update(t, vRaw * this.model.calib.speedScale, w ?? this.pose.w);
+    if (gyro) this._odoCanT = t;
   }
 
   /** The car's own GPS fixes and heading, as they arrive (the pose estimator removes their lag). */

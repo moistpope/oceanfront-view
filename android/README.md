@@ -146,22 +146,27 @@ config mode"); only a driver reload does (the Pulse app's *Reload CAN bus*).
 Rebuild the helper (needs only the Go toolchain) with `canbridge/build.sh`. `adb logcat -s WebHud`
 shows `CAN helper: ready` and `CAN frames flowing` when it's up.
 
-Pulse's CAN driver (an out-of-tree mcp251x) programs the chips' hardware acceptance filters from
-module parameters: per chip (`_0` = can1 = IBUS1, `_1` = can2 = IBUS2) `rxb_mask_<chip>` holds the
-masks of receive buffers 0 and 1, `rxb_filter_<chip>` their six filters (two for buffer 0, four for
-buffer 1), and a write to `apply_filters` programs them; an ID passes when `(id & mask) == (filter &
-mask)` for some filter of a buffer. Its defaults pass only parts of the ID range (IBUS1 roughly
-0x200–0x3FF and 0x500–0x7FF, IBUS2 0x200–0x23F, 0x300–0x37F, 0x500–0x53F, 0x580–0x5BF), which loses the
-seat and mirror positions (0x4F3, 0x4F5), the liftgate (0x471), the steering angle and yaw rate (0x1C2,
-0x112), the battery current (0xE9), the charging times (0x630, 0x634) and the odometer (0x641). So
-before each helper starts (a driver reload puts the defaults back) `HwFilters` writes the plan in
-`CanIds.HW_FILTERS` instead: `gen_ibus.py` searches the tightest
-masks and filters that let every ID in `CanIds.RX` through (IBUS1 0x200–0x5FF plus four 8-ID windows
-in 0x100–0x1FF, IBUS2 0x000–0x3FF plus 0x500–0x53F, 0x580–0x5BF, 0x600–0x67F). The files belong to
-root, so it goes through the app's root shell (`Link.root`); without root the driver's own values stay
-and the log says so (`CAN hardware filters left as they are`). The wider filters mean more SPI
-interrupts for IDs we don't read; the kernel-side `CAN_RAW` filters in the helper still keep those from
-the app.
+Pulse's CAN driver (an out-of-tree mcp251x) has hardware acceptance filters on each chip, set from its
+module parameters (`/sys/module/mcp251x/parameters/rxb_*`). They are Pulse's to set: the app leaves them
+alone, since Pulse blocks apps that change them. Its defaults pass only parts of the ID range (IBUS1
+roughly 0x200–0x3FF and 0x500–0x7FF, IBUS2 0x200–0x23F, 0x300–0x37F, 0x500–0x53F, 0x580–0x5BF), so some
+of the IDs in `CanIds.RX` never arrive, and what reads them stays empty or falls back:
+
+- IBUS1: the yaw rate (0x112) and the TBOX heading (0x179). Without a comma the map's pose runs on the
+  wheel speed (0x318) and turns with the GPS course from the TBOX fixes (0x526 on IBUS2, which do
+  arrive), so the map turns a little after the car does (`pose.js`, `Q_YAW_NOGYRO`); with a comma its
+  `carState` yaw rate is used, as before. Also the steering angle (0x1C2), the other yaw-sensor and ESP
+  messages (0x113–0x115, 0x1B8), the motors (0x150, 0x151), the TBOX's other messages (0x46B–0x473,
+  0x4F9: its fixes are then taken as good, with the default accuracy), the liftgate position (0x471) and
+  the seat and mirror positions (0x4F3, 0x4F5).
+- IBUS2: the battery current and pack voltage (0xE9: the power still shows, from 0x554), the charging
+  times (0x630, 0x634), the odometer (0x641), the ADASIS road-ahead messages (0x250–0x255: no nav turns
+  or road data from the head unit's map) and the parking-assist slots and status (0x117, 0x118, 0x1C0,
+  0x2C7–0x2EA; with a comma those come from the ADAS bus instead).
+
+The helper's own `CAN_RAW` filters (`canbridge/main.go`) are per socket, on its own sockets only: they
+keep the IDs the app doesn't read from reaching it and change nothing in the driver or for other apps.
+The Signals tab's link check (`canDiag`) only reads the driver's parameters, to show what they are.
 
 Pulse drops a large share of received frames (about half on IBUS1, two-thirds on IBUS2): both CAN
 controllers share one SPI bus and every interrupt lands on CPU 0. Status messages repeat, so the

@@ -1,7 +1,7 @@
 package ai.sunnypilot.webhud
 
 /**
- * Generated from the FM29 IBUS1/IBUS2 CAN matrices by webhud/tools/gen_ibus.py (the page's ibus_tables.js
+ * Generated from the FM29 IBUS1/IBUS2 CAN matrices by tools/gen_ibus.py (the page's ibus_tables.js
  * carries the same lists). Don't edit: re-run it.
  */
 object CanIds {
@@ -16,15 +16,4 @@ object CanIds {
         "IBUS1" to setOf(0x4E, 0x530, 0x534, 0x90, 0x528, 0x533, 0x52),
         "IBUS2" to emptySet(),
     )
-
-    /** The chips' hardware acceptance filters that let every RX ID through (HwFilters.kt applies them at start). */
-    val HW_FILTERS: Map<String, HwFilter> = mapOf(
-        "IBUS1" to HwFilter(chip = 0, mask0 = 0x7E0, filters0 = listOf(0x460, 0x4E0), mask1 = 0x700, filters1 = listOf(0x100, 0x200, 0x300, 0x500)),   // passes 1088 of 2048 IDs
-        "IBUS2" to HwFilter(chip = 1, mask0 = 0x600, filters0 = listOf(0x200, 0x0), mask1 = 0x7C0, filters1 = listOf(0x500, 0x580, 0x600, 0x640)),   // passes 1280 of 2048 IDs
-    )
-}
-
-/** One MCP2515's acceptance filters: receive buffer 0 has a mask and two filters, buffer 1 a mask and four. */
-data class HwFilter(val chip: Int, val mask0: Int, val filters0: List<Int>, val mask1: Int, val filters1: List<Int>) {
-    fun passes(id: Int): Boolean = filters0.any { (id and mask0) == (it and mask0) } || filters1.any { (id and mask1) == (it and mask1) }
 }

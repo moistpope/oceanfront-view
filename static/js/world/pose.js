@@ -41,6 +41,14 @@ const SCALE_RANGE = [0.9, 1.1];
 const WINDOW_S = 1.0;                 // displacement window for the scale and the course from the fixes
 const WINDOW_TURN = 5.0 * DEG;        // ...only while the heading changed less than this over it
 const BIAS_MAX = 1.0 * DEG;           // rad/s
+// Without a gyro (Pulse's CAN driver on its default acceptance filters drops the yaw rate, 0x112, and the TBOX
+// heading, 0x179) the second filter state is the path's curvature instead of the gyro's bias: the heading turns by
+// curvature x distance, so a stopped car doesn't turn, and the GPS course (the only heading observation then)
+// steers both. The map turns a little after the car does; it still lines up.
+const Q_YAW_NOGYRO = 3.0 * DEG;       // heading noise per sqrt(s)
+const Q_CURV = 0.02;                  // curvature random walk (1/m per sqrt(s)): into a 20 m bend within ~2 s
+const CURV_MAX = 0.2;                 // 1/m: a 5 m radius
+const CURV_TAU_S = 5.0;               // the curvature relaxes to straight ahead between observations
 const COURSE_MIN_V = 3.0;             // m/s: GPS course is a heading observation only when moving
 const HEADING_SRC_S = 1.0;            // GPS course/bearing stands in once no heading observation came for this long
 const COURSE_EVERY_S = 0.5;           // ...at most this often
@@ -99,7 +107,8 @@ export class PoseEstimator {
     this.x = this.y = this.h = 0.0;
     this.v = this.w = 0.0;            // last scaled speed and bias-corrected yaw rate
     this.scale = this.scale0;         // true speed / wheel speed
-    this.bias = 0.0;                  // rad/s added to the gyro's reading
+    this.bias = 0.0;                  // rad/s added to the gyro's reading (without a gyro: the curvature, 1/m)
+    this.gyro = true;                 // whether the odometry has a yaw rate (see Q_YAW_NOGYRO)
     this.p = 1e4;                     // position variance (m^2, isotropic)
     // heading and gyro bias covariance (a two-state Kalman filter rides along the integration)
     this.ph = (90 * DEG) ** 2;        // heading variance (rad^2)
@@ -136,9 +145,18 @@ export class PoseEstimator {
 
   // ---- odometry -----------------------------------------------------------------------------------
 
-  /** vRaw: signed wheel speed (m/s, negative in reverse, before any scale), w: yaw rate (rad/s, + = left). */
+  /** vRaw: signed wheel speed (m/s, negative in reverse, before any scale), w: yaw rate (rad/s, + = left), or null
+   *  when the car gives none: then the heading follows the curvature the GPS course says (see Q_YAW_NOGYRO). */
   predict(t, vRaw, w) {
-    const v = vRaw * this.scale, wc = w + this.bias;
+    const gyro = w != null;
+    if (gyro !== this.gyro) {   // the bias state changes meaning: start it afresh
+      this.gyro = gyro;
+      this.bias = 0.0; this.phb = 0.0;
+      this.pb = gyro ? P_BIAS0 : Q_CURV * Q_CURV;
+    }
+    const v = vRaw * this.scale;
+    // the heading's rate, and its derivative by the second state (1 for a gyro bias, the speed for a curvature)
+    const g = gyro ? 1.0 : v, wc = (gyro ? w : 0.0) + g * this.bias;
     if (this.t !== null) {
       const dt = t - this.t;
       if (dt <= 0) return;
@@ -156,10 +174,12 @@ export class PoseEstimator {
         this.sh = wrap(this.sh + wc * dt);
         this._follow(dt, Math.abs(v));
         this.p += Q_DIST * Math.abs(ds) + ds * ds * Math.min(this.ph, 1.0);
-        // heading += (gyro + bias) dt: the bias uncertainty feeds the heading's
-        this.ph += 2 * dt * this.phb + dt * dt * this.pb + Q_YAW * Q_YAW * dt;
-        this.phb += dt * this.pb;
-        this.pb += Q_BIAS * Q_BIAS * dt;
+        // heading += (gyro + bias) dt, or curvature x distance: the second state's uncertainty feeds the heading's
+        const gd = g * dt, qy = gyro ? Q_YAW : Q_YAW_NOGYRO;
+        this.ph += 2 * gd * this.phb + gd * gd * this.pb + qy * qy * dt;
+        this.phb += gd * this.pb;
+        this.pb += (gyro ? Q_BIAS * Q_BIAS : Q_CURV * Q_CURV) * dt;
+        if (!gyro) this.bias *= Math.exp(-dt / CURV_TAU_S);
       } else {
         this.p += 25.0;   // a gap: the car moved we don't know how far
         this.ph += (5 * DEG) ** 2;
@@ -260,10 +280,14 @@ export class PoseEstimator {
       const d = Math.hypot(e - first[1], n - first[2]);
       const driven = this.distanceBetween(first[0], tFix);
       const turned = Math.abs(wrap(this.poseAt(tFix)[2] - this.poseAt(first[0])[2]));
-      if (turned < WINDOW_TURN && driven > SCALE_MIN_V * WINDOW_S * 0.8) {
+      // without a gyro the course is taken in bends too (a chord points along the arc's middle), since it's all
+      // that turns the heading; the scale only on the straight
+      if ((turned < WINDOW_TURN || !this.gyro) && driven > SCALE_MIN_V * WINDOW_S * 0.8) {
         const ratio = d / (driven / this.scale);
-        this.scaleTrack = this.scaleTrack === null ? ratio : this.scaleTrack + SCALE_ALPHA * (ratio - this.scaleTrack);
-        if (speed == null) this._observeScale(ratio);
+        if (turned < WINDOW_TURN) {
+          this.scaleTrack = this.scaleTrack === null ? ratio : this.scaleTrack + SCALE_ALPHA * (ratio - this.scaleTrack);
+          if (speed == null) this._observeScale(ratio);
+        }
         if (tFix - this.lastPrimaryT > HEADING_SRC_S && tFix - this.lastCourseT >= COURSE_EVERY_S && d / (tFix - first[0]) > COURSE_MIN_V) {
           const course = bearing != null && bearing >= 0 ? Math.PI / 2 - bearing * DEG : Math.atan2(n - first[2], e - first[1]);
           // the displacement's direction is the heading midway through the window
@@ -309,7 +333,8 @@ export class PoseEstimator {
       const S = this.ph + sigma * sigma;
       const k0 = this.ph / S, k1 = this.phb / S;
       this._rotate(k0 * e);
-      this.bias = clamp(this.bias + k1 * e, -BIAS_MAX, BIAS_MAX);
+      const lim = this.gyro ? BIAS_MAX : CURV_MAX;
+      this.bias = clamp(this.bias + k1 * e, -lim, lim);
       this.pb = Math.max(PB_MIN, this.pb - k1 * this.phb);
       this.phb *= (1 - k0);
       this.ph = Math.max(PH_MIN, (1 - k0) * this.ph);
@@ -424,7 +449,8 @@ export class PoseEstimator {
       snaps: this.snaps,
       lat: geo ? round(geo[0], 7) : null, lon: geo ? round(geo[1], 7) : null,
       v: round(this.v, 2), w: round(this.w, 4),
-      speedScale: round(this.scale, 4), gyroBias: round(this.bias / DEG, 3),
+      speedScale: round(this.scale, 4), gyro: this.gyro,
+      gyroBias: this.gyro ? round(this.bias / DEG, 3) : null, curvature: this.gyro ? null : round(this.bias, 4),
       gpsAge: round(gpsAge, 2), gpsLag: round(this.lag, 2), headingAge: round(headingAge, 2),
       sigma: round(Math.sqrt(this.p), 2), sigmaH: round(Math.sqrt(this.ph) / DEG, 2),
       quality: gpsAge === null ? 'none' : gpsAge < 2.0 ? 'gps' : gpsAge < 30.0 ? 'dr' : 'stale',
