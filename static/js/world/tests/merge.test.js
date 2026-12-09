@@ -1,5 +1,5 @@
 // The comma's ticks folded into the car's own view (merge.js): the clock, which frames are taken, and the
-// IBUS2 copies the comma's ADAS bus replaces.
+// IBUS copies the comma's ADAS bus replaces.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,8 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DBC, hexToBytes } from '../dbc.js';
 import { StateBuilder } from '../state.js';
-import { CommaMerge, COMMA_PREFER_S } from '../merge.js';
-import { radarDbc } from './helpers.js';
+import { CommaMerge, COMMA_PREFER_S, GATEWAY_COPIES } from '../merge.js';
+import { radarDbc, worldDbc } from './helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ibusText = fs.readFileSync(path.join(here, '../../../../dbc/fisker_ocean_ibus.dbc'), 'latin1');
@@ -59,6 +59,29 @@ test('an IBUS2 copy of a message the comma gives is dropped; IBUS1 and other mes
   const frames = [[ACC, hexToBytes(HEX8), 2], [0x31C, hexToBytes(HEX8), 2], [SPEED, hexToBytes(HEX8), 0]];
   assert.deepEqual(m.filterIbus(frames, wall + 0.1).map(f => f[0]), [0x31C, SPEED]);
   assert.deepEqual(m.filterIbus(frames, wall + COMMA_PREFER_S + 0.1).map(f => f[0]), [ACC, 0x31C, SPEED]);
+});
+
+test('the gateway copies taken from the comma\'s bus 0 have the IBUS layout', () => {
+  const ibus = new DBC(ibusText), world = worldDbc();
+  const layout = m => Object.values(m.signals).map(g => [g.name, g.startBit, g.size, g.littleEndian, g.signed, g.factor, g.offset].join(' ')).sort();
+  for (const addr of GATEWAY_COPIES) {
+    const a = world.messages.get(addr), b = ibus.messages.get(addr);
+    assert.ok(a && b, `0x${addr.toString(16)} in both DBCs`);
+    assert.equal(a.name, b.name);
+    assert.deepEqual(layout(a), layout(b), a.name);
+  }
+});
+
+test('a gateway copy on the comma\'s bus 0 is taken, and its IBUS copy is dropped meanwhile', () => {
+  const b = carBuilder();
+  const m = new CommaMerge(b);
+  const wall = 5000, YAW = 0x112, ADASIS = 0x250;
+  m.feed({ now: 30, mode: 'live', can: [[30, [[YAW, 0, HEX8], [ADASIS, 0, HEX8]]]] }, wall);
+  assert.equal(b.world.frames.get(YAW)[2], 0);
+  assert.ok(b.world.frames.get(ADASIS), 'ADASIS taken from the comma');
+  const frames = [[YAW, hexToBytes(HEX8), 0], [ADASIS, hexToBytes(HEX8), 2], [SPEED, hexToBytes(HEX8), 0]];
+  assert.deepEqual(m.filterIbus(frames, wall + 0.1).map(f => f[0]), [SPEED]);
+  assert.deepEqual(m.filterIbus(frames, wall + COMMA_PREFER_S + 0.1).map(f => f[0]), [YAW, ADASIS, SPEED]);
 });
 
 test('openpilot\'s services join the car\'s view; carParams leaves the decoder on', () => {

@@ -9,17 +9,34 @@
 // crossed the link fastest -- relaxed slowly so drift is followed, and taken afresh after a jump (a restarted
 // bridge, a new viewer's snapshot).
 //
-// Only the ADAS module's own messages (native to the cam side in the IBUS DBC) are taken from the comma's
-// bus 2: its bus 0 is the gateway's ADAS-side vehicle bus, whose IDs don't mean what IBUS1's do. While the
-// comma has given a message lately, the IBUS2 mirror's copy of it is dropped, so each message has one source.
+// The ADAS module's own messages (native to the cam side in the IBUS DBC) are taken from the comma's bus 2.
+// Its bus 0 is the gateway's ADAS-side vehicle bus: most of its IDs are read from IBUS1/IBUS2 already, but
+// the gateway copies there of what Pulse's default CAN filters keep off IBUS (GATEWAY_COPIES) are taken from
+// it too. Those copies have the same layout as the IBUS ones (tests/merge.test.js checks the two DBCs).
+// While the comma has given a message lately, the IBUS copy of it is dropped, so each message has one source.
 import { hexToBytes } from './dbc.js';
-import { BUS_CAM } from './fisker_world.js';
+import { BUS_CAM, BUS_PT } from './fisker_world.js';
 import { BUS_RADAR } from './fisker_radar.js';
 
-export const COMMA_PREFER_S = 0.5;   // an IBUS2 frame is dropped while the comma gave the same message this recently
+export const COMMA_PREFER_S = 0.5;   // an IBUS frame is dropped while the comma gave the same message this recently
 const OFFSET_JUMP_S = 2.0;           // a step this large in the clock offset is a restart, not jitter
 const OFFSET_RELAX = 0.02;           // per tick, toward a larger offset (the minimum filter's slow leak)
 const ACTIVE_S = 1.0;                // the comma counts as merged this long after its last tick
+
+// Gateway copies on the comma's vehicle bus (bus 0) of messages Pulse's default filters drop on IBUS1/IBUS2
+// (android/README.md): yaw and ESP, the front motor, the TBOX heading, steering, the liftgate and the ADASIS
+// horizon. Not the rear motor (0x151): the IBUS DBC has ACU_0x159's signals folded into it (as the IBUS1
+// matrix lists them), so a real 0x151 would decode as a seatbelt state. The rest of the lost list (seats,
+// mirrors, TBOX fix quality, battery current, charging times, odometer) isn't on the ADAS bus at all, so a
+// comma can't give it either.
+export const GATEWAY_COPIES = new Set([
+  0x112, 0x113, 0x114, 0x115,     // YRS yaw/accel, ESP
+  0x150,                          // front motor
+  0x179,                          // TBOX fused heading
+  0x1C2,                          // EPS steering angle, lateral-control state
+  0x471,                          // liftgate
+  0x250, 0x251, 0x252, 0x255, 0x361,   // ICC ADASIS horizon
+]);
 
 export class CommaMerge {
   /** local: the car's own StateBuilder (IBUS DBC, the radar's DBC, brand fisker). */
@@ -52,7 +69,7 @@ export class CommaMerge {
       const mine = [];
       for (const [addr, src, hex] of frames) {
         if (src === BUS_RADAR) mine.push([addr, hexToBytes(hex), src]);
-        else if (src === BUS_CAM && native.get(addr) === BUS_CAM) {
+        else if ((src === BUS_CAM && native.get(addr) === BUS_CAM) || (src === BUS_PT && GATEWAY_COPIES.has(addr))) {
           mine.push([addr, hexToBytes(hex), src]);
           this.seen.set(addr, wall);
         }
@@ -71,15 +88,15 @@ export class CommaMerge {
   /** Whether the comma's data is part of the car's view right now. */
   active(wall) { return wall - this.lastAt < ACTIVE_S; }
 
-  /** Whether the comma gave this message lately (its IBUS2 copy is dropped then). */
+  /** Whether the comma gave this message lately (its IBUS copy is dropped then). */
   fromComma(addr, wall) {
     const at = this.seen.get(addr);
     return at !== undefined && wall - at < COMMA_PREFER_S;
   }
 
-  /** IBUS frames ([addr, data, src]) less the IBUS2 copies of messages the comma is giving. */
+  /** IBUS frames ([addr, data, src]) less the copies of messages the comma is giving. */
   filterIbus(frames, wall) {
     if (!this.active(wall)) return frames;
-    return frames.filter(f => f[2] !== BUS_CAM || !this.fromComma(f[0], wall));
+    return frames.filter(f => !this.fromComma(f[0], wall));
   }
 }

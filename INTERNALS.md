@@ -292,7 +292,9 @@ leaves them as Pulse sets them (Pulse blocks apps that change them), and their d
 ever arriving: the yaw rate, steering angle and TBOX heading on IBUS1, the seat, mirror and liftgate
 positions, the battery current, charging times, odometer, ADASIS and parking-assist slots. Those
 read-outs stay empty; without a comma the map's pose then turns with the GPS course instead of the yaw
-rate. See `android/README.md` for the full list.
+rate. With a comma, the gateway's copies of most of them on the ADAS bus are taken from it instead
+(`merge.js` `GATEWAY_COPIES`); the seats, mirrors, battery current, charging times and odometer aren't
+on that bus. See `android/README.md` for the full list.
 
 Frame rate (`static/js/perf.js`, *Display → Debug*, on for now): a counter under the status card,
 over the car controls' panel. Tap it for the slowest frame of the last second, the HUD's own script
