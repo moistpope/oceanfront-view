@@ -152,7 +152,7 @@ export class Hud {
     setClass(this.blinkL, 'on', vehicle.lamps.left);
     setClass(this.blinkR, 'on', vehicle.lamps.right);
 
-    this._assist(op, f, unit, conv);
+    this._assist(op, f, unit, conv, vehicle);
     this._limit(op, f, unit, conv, v, settings);
     this._telltales(op, f, cs, lights);
     this._alerts(state, op, f);
@@ -213,14 +213,19 @@ export class Hud {
     }
   }
 
-  _assist(op, f, unit, conv) {
+  _assist(op, f, unit, conv, vehicle) {
     const mads = op.selfdriveStateSP && op.selfdriveStateSP.mads;
     const cc = op.carControl;
     const ss = op.selfdriveState;
     const tja = f && f.assist && f.assist.tja;
+    // the driver steering while sunnypilot's steering is engaged: its "You Are Steering" alert (carStateSP.steeringYielded,
+    // else the alert itself for a build that doesn't send it)
+    const latEngaged = !!((mads && mads.enabled) || (ss && ss.enabled));
+    const yielded = latEngaged && !!((op.carStateSP && op.carStateSP.steeringYielded) || (ss && ss.alertText1 === 'You Are Steering'));
     let latCls = '';
     let latText = '';
-    if (cc && cc.latActive) { latCls = 'active'; latText = mads && mads.enabled && !(ss && ss.enabled) ? 'MADS steering' : 'Steering'; }
+    if (yielded) { latCls = 'steering'; latText = 'You are steering'; }
+    else if (cc && cc.latActive) { latCls = 'active'; latText = mads && mads.enabled && !(ss && ss.enabled) ? 'MADS steering' : 'Steering'; }
     else if (mads && mads.state === 'softDisabling') { latCls = 'warn'; latText = 'Take over'; }
     else if (mads && mads.enabled) { latCls = 'override'; latText = mads.state === 'overriding' ? 'Driver steering' : 'Steering paused'; }
     else if (tja && (tja.v === 3 || tja.v === 4)) { latCls = 'active'; latText = 'Fisker autosteer'; }
@@ -234,6 +239,14 @@ export class Hud {
       this.latHands = hands;
       this.latIcon.innerHTML = iconSvg(hands ? 'wheelHands' : 'wheel');
       this.latIcon.title = hands ? 'Steering assist (MADS) · hands on the wheel' : 'Steering assist (MADS)';
+      this.latAngle = null;   // a new icon: turn it again
+    }
+    // the icon turns with the steering wheel (+ = left, so anticlockwise), to the half degree
+    const angle = Math.round((vehicle ? vehicle.steerDeg : 0) * 2) / 2;
+    if (angle !== this.latAngle) {
+      this.latAngle = angle;
+      const svg = this.latIcon.firstElementChild;
+      if (svg) svg.style.transform = angle ? `rotate(${-angle}deg)` : '';
     }
 
     // ACC set speed: Fisker ADAS (cluster unit) first, then openpilot's cruise state

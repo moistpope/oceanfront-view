@@ -134,14 +134,15 @@ html.lowfx #drive { background: transparent; }
 
 .assist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .assist-icon {
-  width: 46px; height: 46px; border-radius: 50%; border: 0; padding: 7px; background: transparent; color: var(--faint);
+  width: 54px; height: 54px; border-radius: 50%; border: 0; padding: 6px; background: transparent; color: var(--muted);
   display: inline-flex; align-items: center; justify-content: center; transition: background .25s, color .25s;
 }
 .assist-icon svg { width: 100%; height: 100%; }
-.assist-icon.available { color: var(--muted); }
+.assist-icon.available { color: var(--text); }
 .assist-icon.active { background: var(--accent); color: #fff; }
 .assist-icon.override { background: var(--accent-soft); color: var(--accent); }
 .assist-icon.warn { background: var(--amber); color: #fff; }
+.assist-icon.steering { background: var(--amber); color: #fff; }   /* the driver steering, sunnypilot engaged: as the "You Are Steering" alert */
 
 .setspeed {
   width: 58px; height: 58px; border-radius: 50%; border: 3px solid var(--faint); display: flex; flex-direction: column;
@@ -390,7 +391,7 @@ html.carmode .musicbar, html.carmode .navcard { display: none; }
   .speed { font-size: 56px; letter-spacing: -1.5px; }
   .speed-unit { font-size: 11px; letter-spacing: 1.2px; }
   .assist-row { margin-top: 6px; gap: 4px; justify-content: space-between; }
-  .assist-icon { width: 32px; height: 32px; padding: 5px; }
+  .assist-icon { width: 38px; height: 38px; padding: 4px; }
   .setspeed { width: 38px; height: 38px; border-width: 2px; }
   .setspeed b { font-size: 14px; }
   .setspeed small { font-size: 6.5px; letter-spacing: .5px; margin-top: 1px; }
@@ -613,7 +614,7 @@ html.wide .speed-row { flex-direction: row; align-items: baseline; gap: 6px; mar
 html.wide .speed { font-size: clamp(44px, 11vh, 72px); letter-spacing: -1.5px; }
 html.wide .speed-unit { font-size: 12px; letter-spacing: 1.2px; }
 html.wide .assist-row { justify-content: flex-start; gap: 8px; margin-top: 2px; }
-html.wide .assist-icon { width: 30px; height: 30px; padding: 5px; }
+html.wide .assist-icon { width: 36px; height: 36px; padding: 4px; }
 html.wide .setspeed { width: 34px; height: 34px; border-width: 2px; }
 html.wide .setspeed b { font-size: 13px; }
 html.wide .setspeed small { font-size: 6px; letter-spacing: .5px; margin-top: 1px; }
