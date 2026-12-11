@@ -238,6 +238,36 @@ With root, `pm install` replaces the app silently and starts it again; without, 
 asks on screen (the first time, to allow this app to install apps). The HUD restarts either way, so
 installing is refused while the car moves.
 
+The repository is `updateRepo` in `gradle.properties` (`owner/name`): a fork that publishes its own
+releases changes that one line, and its builds update from its releases. The build puts it in
+`BuildConfig.UPDATE_REPO` and in the manifest's `update_repo` meta-data.
+
+### Updates from another app
+
+Another app on the head unit can update Oceanscape with an APK it downloaded itself (for example from a
+phone app that downloads the release over the phone's own data and hands it to the head unit).
+It reads the repository from the manifest's `update_repo` meta-data, downloads that repository's latest
+release's `.apk`, and talks to `UpdateReceiver` with broadcasts to this package, each answered with a
+broadcast to its `reply_package`:
+
+| In | Extras | Answer |
+|---|---|---|
+| `<applicationId>.action.UPDATE_INFO` | `reply_package`, `request_id` (optional) | `.action.UPDATE_INFO_REPLY`: `build` (versionCode), `version` (versionName), `channel` (`stable`), `repo`, `asset` (`*.apk`), `manifest_url` (GitHub's latest-release API), `enabled`, `request_id`. No network. |
+| `<applicationId>.action.INSTALL` | `apk_path`, `sha256`, `reply_package`, `request_id` | `.action.UPDATE_RESULT`: `status`, `reason`, `request_id`, `installed_build` |
+
+`status` is `started`, `not_now` (another update is running) or `failed` at
+once, then `done` (with the new `versionCode` in `installed_build`) or `failed`. `done` is sent by the
+install's root shell after the app restarted. `apk_path` is a plain absolute path (`/data/local/tmp/…`);
+the APK is copied into the app's own storage (by root when the app can't read it), its SHA-256 checked
+against `sha256`, then the same
+checks as the Software sheet's updates (this package, the same signing key, not an older
+`versionCode`) before `pm install`. Root only. There is no speed check here: the asking app decides when
+to hand an update over.
+
+```
+adb shell am broadcast -a ai.sunnypilot.webhud.action.UPDATE_INFO -p ai.sunnypilot.webhud --es reply_package com.example.asker
+```
+
 ### Cutting a release
 
 **Every release must bump the version**, or the cars never see it as an update (or keep offering the

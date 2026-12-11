@@ -31,6 +31,9 @@ import kotlin.concurrent.thread
  * versionCode, before anything is installed. With root (the head unit is rooted) `pm install` replaces the app
  * silently and starts it again; without, Android's own installer asks on screen. Either way the HUD restarts, so
  * installing is refused while the car moves. Every request carries the page's [token], as /app/comma does.
+ *
+ * Another app on the head unit may also hand over an APK it downloaded itself ([installHandedOver], from
+ * [UpdateReceiver]): the same checks and the same install, its outcome sent back to that app.
  */
 class AppUpdater(private val context: Context, private val root: RootShell, private val appToken: () -> String) {
     private val dir = File(context.cacheDir, "update")
@@ -72,10 +75,13 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
 
     private fun err(message: String?) = JSONObject().put("error", message ?: "failed").toString()
 
+    /** Whether an update (from the Software sheet or handed over) is under way. */
+    val busy: Boolean get() = state in BUSY
+
     private fun installed(): PackageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
 
     @Suppress("DEPRECATION")
-    private val PackageInfo.code: Long get() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
+    internal val PackageInfo.code: Long get() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
 
     private fun status(): JSONObject {
         val me = installed()
@@ -149,7 +155,7 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
                 state = "verifying"
                 verify(apk, r)
                 state = "installing"
-                if (!installAsRoot(apk)) installWithAndroid(apk)
+                if (!installAsRoot(apk, null)) installWithAndroid(apk)
             } catch (e: Exception) {
                 Log.w(TAG, "update to ${r.tag} failed", e)
                 fail(e.message ?: e.javaClass.simpleName)
@@ -189,11 +195,14 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
         return apk
     }
 
-    /** The download is the release's asset, this app, signed by the same key, and not an older build. */
+    /**
+     * The download is the release's asset ([r]; null for an APK another app handed over, checked by its caller), this
+     * app, signed by the same key, and not an older build.
+     */
     @Suppress("DEPRECATION")
-    private fun verify(apk: File, r: Release) {
-        if (r.apkSize > 0 && apk.length() != r.apkSize) throw IOException("the download is ${apk.length()} bytes, the release says ${r.apkSize}")
-        if (r.sha256 != null && sha256(apk) != r.sha256) throw IOException("the download doesn't match the release's SHA-256")
+    private fun verify(apk: File, r: Release?) {
+        if (r != null && r.apkSize > 0 && apk.length() != r.apkSize) throw IOException("the download is ${apk.length()} bytes, the release says ${r.apkSize}")
+        if (r?.sha256 != null && sha256(apk) != r.sha256) throw IOException("the download doesn't match the release's SHA-256")
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val info = pm.getPackageArchiveInfo(apk.path, flags) ?: throw IOException("the download isn't an APK Android can read")
@@ -215,12 +224,77 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
         return sigs.orEmpty().map { sha256(it.toByteArray()) }.toSet()
     }
 
+    // ---- an APK another app hands over (UpdateReceiver) ---------------------------------------------------
+
+    /** Where an update another app handed over is at: what [installHandedOver] answers at once. */
+    data class Handover(val status: String, val reason: String?)
+
+    /**
+     * Installs the APK at [path] that another app downloaded (the release of [REPO] it found newer), for
+     * [UpdateReceiver]: refused while another update runs; otherwise copied into this app's own
+     * storage, its SHA-256 checked against [sha256], then [verify] and [installAsRoot], as the Software sheet's own
+     * updates. The first answer comes back at once ("not_now" or "failed" for the caller to send; "started" already
+     * sent to [reply]); the end goes to [reply]
+     * later: "failed" from here, or "done" from the install's own shell once the new build is in (this process is
+     * gone by then). Root only: Android's installer would ask on a screen the other app's user isn't looking at.
+     */
+    fun installHandedOver(path: String, sha256: String, reply: Reply): Handover {
+        if (root.available == false) return Handover(FAILED, "no root to install with")
+        if (!PLAIN_PATH.matches(path) || path.contains("..")) return Handover(FAILED, "not a plain path: $path")
+        if (!HEX64.matches(sha256)) return Handover(FAILED, "no SHA-256 given")
+        val src = File(path)
+        synchronized(lock) {
+            if (state in BUSY) return Handover(NOT_NOW, "another install is running")
+            state = "verifying"
+            done = 0
+            total = 0
+            error = null
+        }
+        // "started" goes out before the work, so a quick "failed" can't arrive ahead of it
+        reply.send(context, STARTED, null, null)
+        thread(name = "webhud-update", isDaemon = true) {
+            try {
+                dir.mkdirs()
+                dir.listFiles()?.forEach { it.delete() }
+                val apk = File(dir, "update.apk")
+                // read directly where the app may (a world-readable file), else copied by root
+                val copied = runCatching { src.inputStream().use { input -> apk.outputStream().use { input.copyTo(it) } } }.isSuccess ||
+                    root.run("cp '$path' '${apk.path}' && chmod 644 '${apk.path}' && echo copied", timeoutMs = 30_000)?.contains("copied") == true
+                if (!copied || !apk.isFile) throw IOException("couldn't read the APK at $path")
+                if (apk.length() > MAX_APK_BYTES) throw IOException("the APK is too large")
+                if (sha256(apk) != sha256) throw IOException("the APK doesn't match its SHA-256")
+                verify(apk, null)
+                state = "installing"
+                if (!installAsRoot(apk, reply)) throw IOException("no root to install with")
+            } catch (e: Exception) {
+                Log.w(TAG, "handed-over update failed", e)
+                fail(e.message ?: e.javaClass.simpleName)
+                reply.send(context, FAILED, error, null)
+            }
+        }
+        return Handover(STARTED, null)
+    }
+
+    /** The app that handed over an update and the id it gave it: where the outcome goes ([UpdateReceiver.ACTION_RESULT]). */
+    class Reply(val pkg: String, val requestId: String?) {
+        fun send(c: Context, status: String, reason: String?, installedBuild: Long?) {
+            val intent = Intent(UpdateReceiver.action(c, UpdateReceiver.RESULT)).setPackage(pkg)
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                .putExtra("status", status).putExtra("request_id", requestId)
+            reason?.let { intent.putExtra("reason", it) }
+            installedBuild?.let { intent.putExtra("installed_build", it) }
+            Log.i(TAG, "update result to $pkg: $status" + (reason?.let { " ($it)" } ?: ""))
+            c.sendBroadcast(intent)
+        }
+    }
+
     /**
      * `pm install` through root: no prompt, and the app is started again afterwards. Installing kills this
      * process, so the install runs detached from the root shell and writes its result to a file this polls while it
-     * lives. False when there's no root (Android's installer does it then).
+     * lives; the same shell tells [reply] (an app that handed the update over) "done" once the new build is in.
+     * False when there's no root (Android's installer does it then).
      */
-    private fun installAsRoot(apk: File): Boolean {
+    private fun installAsRoot(apk: File, reply: Reply?): Boolean {
         val tmp = "/data/local/tmp/oceanfront-update.apk"
         val log = "/data/local/tmp/oceanfront-update.log"
         val staged = root.run("rm -f $log; cp '${apk.path}' $tmp && chmod 644 $tmp && echo staged", timeoutMs = 30_000) ?: return false
@@ -230,7 +304,7 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
         // of this app's process group, which Android kills when the install replaces it (plain sh where there's no
         // setsid); the pause lets the package settle.
         val main = "${context.packageName}/${MainActivity::class.java.name}"
-        val script = "pm install -r $tmp > $log 2>&1; echo \"exit:\$?\" >> $log; rm -f $tmp; sleep 2; am start -n $main"
+        val script = installScript(tmp, log, main, context.packageName, reply?.let { UpdateReceiver.action(context, UpdateReceiver.RESULT) to it })
         root.run("S=\$(command -v setsid); \$S sh -c '$script' </dev/null >/dev/null 2>&1 &", timeoutMs = 5000)
             ?: throw IOException("the root shell went away")
         val deadline = nowMs() + ROOT_INSTALL_MS
@@ -285,11 +359,41 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
 
     companion object {
         private const val TAG = "WebHud"
-        const val REPO = "moistpope/oceanfront-view"
+        /** owner/name on GitHub: gradle.properties' updateRepo, also the manifest's update_repo. */
+        const val REPO = BuildConfig.UPDATE_REPO
         private const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
         private const val MOVING_MS = 1.0
         private const val ROOT_INSTALL_MS = 120_000L
         private val BUSY = setOf("downloading", "verifying", "installing", "confirm")
+        private const val MAX_APK_BYTES = 200L * 1024 * 1024
+        private val HEX64 = Regex("[0-9a-f]{64}")
+        /** A handed-over APK's path: absolute, and nothing a shell would read into (root may copy it). */
+        private val PLAIN_PATH = Regex("/[A-Za-z0-9/._-]+")
+        const val STARTED = "started"
+        const val NOT_NOW = "not_now"
+        const val FAILED = "failed"
+        const val DONE = "done"
+
+        /**
+         * Moves the script's shell out of the app's cgroup first: replacing the app kills every process in it,
+         * setsid or not (seen on a Pulse: the install went through, but the app was never started again).
+         */
+        private const val LEAVE_APP_CGROUP =
+            "for f in /sys/fs/cgroup/cgroup.procs /acct/cgroup.procs; do echo \$\$ > \$f 2>/dev/null && break; done;"
+
+        /**
+         * The detached root shell's script: install, note the exit code, start the app again; with [reply] (the result
+         * action and who handed the update over) it also sends "done" and the installed versionCode once the install
+         * worked, since this process is gone by then. No single quotes in it: it runs inside sh -c '…'.
+         */
+        fun installScript(tmp: String, log: String, main: String, pkg: String, reply: Pair<String, Reply>?): String {
+            val done = reply?.let { (action, r) ->
+                val id = r.requestId?.let { " --es request_id $it" }.orEmpty()
+                "; if grep -q exit:0 $log; then c=\$(pm list packages --show-versioncode $pkg | sed -n \"s/.*versionCode://p\" | head -n 1);" +
+                    " am broadcast -a $action -p ${r.pkg} -f 32 --es status $DONE$id --el installed_build \${c:-0} >> $log 2>&1; fi"
+            }.orEmpty()
+            return "$LEAVE_APP_CGROUP pm install -r $tmp > $log 2>&1; echo \"exit:\$?\" >> $log; rm -f $tmp; sleep 2; am start -n $main$done"
+        }
 
         /** The release GitHub's API describes, with its first .apk asset; null fields where it has none. */
         fun parseRelease(j: JSONObject): Release {

@@ -22,6 +22,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Hud">
 
+        <!-- the GitHub repository (owner/name) this build updates from: gradle.properties' updateRepo, also
+             AppUpdater's. Apps that update Oceanscape from outside (UpdateReceiver) read it here -->
+        <meta-data
+            android:name="update_repo"
+            android:value="${updateRepo}" />
+
         <!-- rotating the screen keeps the page; a day/night switch recreates the activity so the
              page's prefers-color-scheme follows the car (the connection lives on in Link) -->
         <activity
@@ -63,5 +69,16 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- updates handed over by another app on the head unit (UpdateReceiver): the APK it downloaded is
+             installed only if it is this app, signed with this app's key, and not an older build -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="${applicationId}.action.UPDATE_INFO" />
+                <action android:name="${applicationId}.action.INSTALL" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

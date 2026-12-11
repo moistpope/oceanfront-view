@@ -35,6 +35,10 @@ val syncWebAssets = tasks.register<SyncWebAssets>("syncWebAssets") {
     outDir.set(layout.buildDirectory.dir("generated/webhud_assets"))
 }
 
+// owner/name of the GitHub repository this build updates from (gradle.properties)
+val updateRepo = providers.gradleProperty("updateRepo").get()
+require(Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]+").matches(updateRepo)) { "updateRepo must be owner/name, not $updateRepo" }
+
 android {
     namespace = "ai.sunnypilot.webhud"
     compileSdk = 36
@@ -45,6 +49,12 @@ android {
         targetSdk = 36
         versionCode = 24
         versionName = "1.7.5"
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+        manifestPlaceholders["updateRepo"] = updateRepo
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
