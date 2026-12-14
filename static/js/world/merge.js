@@ -38,6 +38,7 @@ export const GATEWAY_COPIES = new Set([
   0x250, 0x251, 0x252, 0x255, 0x361,   // ICC ADASIS horizon
   0x059,                          // ACU crash and rollover status
   0x1B8,                          // ESP hold, standstill, ESP mode, ACC/AEB ready
+  0x529,                          // the head unit's display settings: temperature and distance units
 ]);
 
 // Messages only on the ADAS bus, so not in the IBUS DBC at all: the page has them only from the comma's bus 0.

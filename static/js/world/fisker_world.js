@@ -192,6 +192,7 @@ export class FiskerWorld {
   static _vehicle(s) {
     const unit = s.i('ICC_DispVehSpdUnit');
     const temp = s.i('ECC_OutdTVld') === 1 ? s.get('ECC_OutdT') : null;
+    const tempUnit = s.i('ICC_TempUnit');
     const brk = s.get('VCU_BrkSig');
     const lock = s.get('BCM_FrntDrDoorLockSts');
     return {
@@ -211,6 +212,7 @@ export class FiskerWorld {
       ePedal: s.label('VCU_EPedlStsFb'),
       powerMode: s.label('BCM_PwrMod'),
       outsideTempC: r(temp, 1),
+      tempUnit: tempUnit == null ? null : (tempUnit === 1 ? 'f' : 'c'),   // the driver's setting on the car's screen
       doors: {
         fl: s.i('BCM_DrFrntDoorSts'), fr: s.i('BCM_PasFrntDoorSts'),
         rl: s.i('BCM_LeReDoorSts'), rr: s.i('BCM_RiReDoorSts'),

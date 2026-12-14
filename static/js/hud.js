@@ -124,6 +124,16 @@ export class Hud {
     return this.isMetric ? 'kmh' : 'mph';
   }
 
+  // 'c' or 'f': the temperature unit the driver chose on the car's screen (ICC_TempUnit, head unit 0x529), else
+  // Celsius with km/h or where traffic keeps left (the UK shows mph but °C), else Fahrenheit.
+  tempUnitFor(settings, f, unit) {
+    const car = f && f.vehicle && f.vehicle.tempUnit;
+    if (car) return car;
+    const cs = this.app.carState, raw = cs ? cs.value('ICC_TempUnit') : undefined;
+    if (raw === 0 || raw === 1) return raw === 1 ? 'f' : 'c';
+    return unit === 'kmh' || leftTraffic(settings, f) ? 'c' : 'f';
+  }
+
   update(state, settings, vehicle) {
     const op = state.op || {};
     const f = state.fisker;
@@ -158,7 +168,7 @@ export class Hud {
     this._alerts(state, op, f);
     this._roadinfo(f, unit);
     this._roadname(state);
-    this._energy(f, unit);
+    this._energy(f, unit, settings);
     this._driverSide(settings, f);
   }
 
@@ -173,8 +183,8 @@ export class Hud {
   }
 
   // The energy card: the time (to the minute), the battery's usable charge and the range the car estimates (the car's
-  // own buses, carstate.js), and the outside temperature, in the speed's units.
-  _energy(f, unit) {
+  // own buses, carstate.js), and the outside temperature, in the car's own temperature unit (tempUnitFor).
+  _energy(f, unit, settings) {
     const cs = this.app.carState, now = new Date(), min = now.getHours() * 60 + now.getMinutes();
     if (min !== this.clockMin) {
       this.clockMin = min;
@@ -187,7 +197,7 @@ export class Hud {
     setText(this.ec.unit, range ? `% · ${range}` : '%');
     let tc = f && f.vehicle ? f.vehicle.outsideTempC : null;
     if (tc == null && cs && cs.value('ECC_OutdTVld') === 1) tc = cs.value('ECC_OutdT');
-    setText(this.ec.temp, tc == null ? '' : unit === 'kmh' ? `${Math.round(tc)}°C` : `${Math.round(tc * 9 / 5 + 32)}°F`);
+    setText(this.ec.temp, tc == null ? '' : this.tempUnitFor(settings, f, unit) === 'c' ? `${Math.round(tc)}°C` : `${Math.round(tc * 9 / 5 + 32)}°F`);
   }
 
   // The road we're on, bottom center: the map match's name and ref (mapmatch.js), else the road name

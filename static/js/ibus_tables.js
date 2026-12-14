@@ -489,6 +489,29 @@ export const RX_MESSAGES = [
     { name: 'TBOX_CrtTi_Mth', start: 55, len: 4, res: 1, off: 1, init: 0, enum: {0: "January", 11: "December"} },
     { name: 'TBOX_CrtTi_Sec', start: 63, len: 6, res: 1, off: 0, init: 0, enum: {0: "Second_0", 59: "Second_59"} },
   ]},
+  { bus: 'IBUS1', addr: 0x529, name: 'ICC_0x529', cycleMs: 100, signals: [
+    { name: 'ICC_CtrlSts_NFC', start: 0, len: 1, res: 1, off: 0, init: 0, enum: {0: "Closed", 1: "Open"} },
+    { name: 'ICC_CtrlSts_PWC', start: 1, len: 1, res: 1, off: 0, init: 0, enum: {0: "Closed", 1: "Open"} },
+    { name: 'ICC_DispUnit', start: 3, len: 1, res: 1, off: 0, init: 0, enum: {0: "KM_(metric_km)", 1: "mi_(miles)"} },
+    { name: 'ICC_ReOperPanSwtCmd', start: 4, len: 1, res: 1, off: 0, init: 0, enum: {0: "off", 1: "on"} },
+    { name: 'ICC_ReOperPanSwtSts', start: 5, len: 1, res: 1, off: 0, init: 0, enum: {0: "off", 1: "on"} },
+    { name: 'ICC_SteerWhlPhnKeyBackLi', start: 7, len: 2, res: 1, off: 0, init: 0, enum: {0: "Normal_state", 1: "Incoming_Call", 2: "Call_Bluetooth_Call_Call_Call", 3: "Reserved"} },
+    { name: 'ICC_BackgndBriLvl', start: 11, len: 4, res: 1, off: 0, init: 0, enum: {0: "Level_0", 1: "Level_1", 2: "Level_2", 3: "Level_3", 4: "Level_4", 5: "Level_5", 6: "Level_6", 7: "Level_7", 8: "Level_8", 9: "Level_9", 10: "Level_10"} },
+    { name: 'ICC_TempUnit', start: 15, len: 1, res: 1, off: 0, init: 0, enum: {0: "Celsius", 1: "Fahrnheit"} },
+    { name: 'ICC_V2G_Ena', start: 19, len: 1, res: 1, off: 0, init: 0, enum: {0: "No", 1: "Yes"} },
+    { name: 'ICC_V2H_Ena', start: 20, len: 1, res: 1, off: 0, init: 0, enum: {0: "No", 1: "Yes"} },
+    { name: 'ICC_V2V_Ena', start: 21, len: 1, res: 1, off: 0, init: 0, enum: {0: "No", 1: "Yes"} },
+    { name: 'ICC_V2L_ChrgPortEna', start: 22, len: 1, res: 1, off: 0, init: 0, enum: {0: "No", 1: "Yes"} },
+    { name: 'ICC_V2L_TrEna', start: 23, len: 1, res: 1, off: 0, init: 0, enum: {0: "No", 1: "Yes"} },
+    { name: 'ICC_ReOperPanLockCmd', start: 33, len: 1, res: 1, off: 0, init: 0, enum: {0: "Not_ON", 1: "On"} },
+    { name: 'ICC_RollingCounter', start: 39, len: 5, res: 1, off: 0, init: 0, enum: {0: "0", 1: "1", 2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 7: "7", 8: "8", 9: "9", 10: "10", 11: "11", 12: "12", 13: "13", 14: "14", 15: "15"} },
+    { name: 'ICC_WiprSrvPosn', start: 41, len: 2, res: 1, off: 0, init: 0, enum: {0: "Inactive", 1: "On", 2: "Off", 3: "Reserved"} },
+    { name: 'ICC_SpclTerrainModReq', start: 44, len: 3, res: 1, off: 0, init: 0, enum: {0: "Initial_value", 1: "All_terrain_mode_OFF", 2: "Snow_mode_request", 3: "Mud_mode_request", 4: "Sand_mode_request"} },
+    { name: 'ICC_NavOnSts', start: 46, len: 2, res: 1, off: 0, init: 1, enum: {0: "Guisance_Active", 1: "Guisance_Inactive"} },
+    { name: 'ICC_DoorCtrlSwtSts', start: 49, len: 2, res: 1, off: 0, init: 0, enum: {0: "Default", 1: "Inactive", 2: "Active", 3: "Reserved"} },
+    { name: 'ICC_CrtLanguage', start: 55, len: 6, res: 1, off: 0, init: 0, enum: {0: "English_(US)", 1: "Spanish_(MX)", 2: "French_(CA)", 3: "English_(CA)", 4: "English_(GB)", 5: "German_(DE)", 6: "German_(AUS)", 7: "Norwegian", 8: "Sami", 9: "Swedish", 10: "Danish", 11: "French_(FR)", 12: "Dutch_(NL)", 13: "Dutch_(B)", 14: "Spanish_(SP)", 15: "Italian", 16: "Portuguese", 17: "Polish", 18: "Russian", 19: "Turkish", 20: "Japanese", 21: "Mandarin_(Modern)", 22: "Mandarin_(Traditional)", 23: "Cantonese", 24: "English_(AUS)", 25: "Hebrew", 26: "Arabic", 27: "Korean", 28: "Hindi"} },
+    { name: 'ICC_NavBarShift', start: 62, len: 7, res: 1, off: 0, init: 0, enum: {0: "No_Display"} },
+  ]},
   { bus: 'IBUS2', addr: 0xE9, name: 'BMS_ActualPack_U_I', cycleMs: 20, signals: [
     { name: 'BMS_Bat_HVmeasure_Current', start: 39, len: 16, res: 0.05, off: 0, signed: true, init: 0 },
     { name: 'BMS_Bat_Hvmeasure_V_Pack', start: 55, len: 16, res: 0.01, off: 0, init: 0 },
@@ -952,5 +975,5 @@ export const TX_MESSAGES = [
 ];
 
 // What the app's CAN helper lets through (receive) and the only IDs it may send, per bus (CanIds.kt has the same).
-export const RX_IDS = { IBUS1: [0x112, 0x113, 0x114, 0x115, 0x150, 0x151, 0x159, 0x1B8, 0x1C2, 0x234, 0x2F4, 0x2F5, 0x318, 0x333, 0x335, 0x343, 0x358, 0x364, 0x373, 0x378, 0x471, 0x4F3, 0x4F5, 0x4F9, 0x512, 0x518, 0x554, 0x5EA, 0x179, 0x46B, 0x46D, 0x46F, 0x472, 0x473, 0x578, 0x579, 0x57A, 0x57B, 0x57C, 0x268, 0x2AC, 0x383, 0x62F], IBUS2: [0xE9, 0x236, 0x321, 0x363, 0x369, 0x503, 0x504, 0x505, 0x580, 0x5A4, 0x630, 0x634, 0x641, 0x35B, 0x52A, 0x525, 0x526, 0x250, 0x251, 0x252, 0x255, 0x361, 0x362, 0x117, 0x118, 0x1C0, 0x20A, 0x20B, 0x20C, 0x20D, 0x20E, 0x20F, 0x210, 0x2C7, 0x2CA, 0x2CD, 0x2D0, 0x2D3, 0x2D6, 0x2D9, 0x2DC, 0x2DF, 0x2E2, 0x2E5, 0x2E8, 0x2E9, 0x2EA, 0x311, 0x313, 0x314, 0x315, 0x316, 0x317, 0x31A, 0x31B, 0x31C, 0x32B, 0x32D, 0x32F, 0x334, 0x339, 0x33B, 0x33D, 0x33F, 0x340, 0x342, 0x34B, 0x34D, 0x34F, 0x350, 0x351, 0x352, 0x353, 0x356, 0x359, 0x527, 0x332, 0x345, 0x582] };
+export const RX_IDS = { IBUS1: [0x112, 0x113, 0x114, 0x115, 0x150, 0x151, 0x159, 0x1B8, 0x1C2, 0x234, 0x2F4, 0x2F5, 0x318, 0x333, 0x335, 0x343, 0x358, 0x364, 0x373, 0x378, 0x471, 0x4F3, 0x4F5, 0x4F9, 0x512, 0x518, 0x554, 0x5EA, 0x179, 0x46B, 0x46D, 0x46F, 0x472, 0x473, 0x578, 0x579, 0x57A, 0x57B, 0x57C, 0x268, 0x2AC, 0x383, 0x62F, 0x529], IBUS2: [0xE9, 0x236, 0x321, 0x363, 0x369, 0x503, 0x504, 0x505, 0x580, 0x5A4, 0x630, 0x634, 0x641, 0x35B, 0x52A, 0x525, 0x526, 0x250, 0x251, 0x252, 0x255, 0x361, 0x362, 0x117, 0x118, 0x1C0, 0x20A, 0x20B, 0x20C, 0x20D, 0x20E, 0x20F, 0x210, 0x2C7, 0x2CA, 0x2CD, 0x2D0, 0x2D3, 0x2D6, 0x2D9, 0x2DC, 0x2DF, 0x2E2, 0x2E5, 0x2E8, 0x2E9, 0x2EA, 0x311, 0x313, 0x314, 0x315, 0x316, 0x317, 0x31A, 0x31B, 0x31C, 0x32B, 0x32D, 0x32F, 0x334, 0x339, 0x33B, 0x33D, 0x33F, 0x340, 0x342, 0x34B, 0x34D, 0x34F, 0x350, 0x351, 0x352, 0x353, 0x356, 0x359, 0x527, 0x332, 0x345, 0x582] };
 export const TX_IDS = { IBUS1: [0x4E, 0x530, 0x534, 0x90, 0x528, 0x533, 0x52], IBUS2: [] };
