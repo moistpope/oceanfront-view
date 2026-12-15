@@ -4,6 +4,7 @@ import { $, $$, el, icon, iconSvg, setClass, setText, setClassName, setStyleVar,
 import { EnergyDetails } from './energy.js';
 
 const BELT_HOLD_S = 1.5;   // s the driver's belt must read unbuckled before its light shows
+const CAM_BLIND_TEXT = 17;  // ADAS_IDS_WarnTxtReq the car shows as the red "FCM blinded" light (unlisted in the 2023 matrix)
 
 const GEAR_LETTER = {
   park: 'P', reverse: 'R', neutral: 'N', drive: 'D', eco: 'D', sport: 'D', low: 'D', brake: 'D', manumatic: 'D',
@@ -102,7 +103,7 @@ export class Hud {
     this.blinkR = $('#blink-r');
     this.gears = $$('#gear span');
     this.tt = {};
-    for (const name of ['beam', 'belt', 'door', 'hands', 'eye', 'bsd', 'aeb', 'warn']) {
+    for (const name of ['beam', 'belt', 'door', 'hands', 'eye', 'bsd', 'aeb', 'camBlind', 'warn']) {
       this.tt[name] = icon(name);
       this.tt[name].classList.add('hidden');
       this.telltales.append(this.tt[name]);
@@ -115,6 +116,7 @@ export class Hud {
     $('#ec-batt').addEventListener('click', () => this.econ.details.open());
     this.clockMin = -1;
     this.rhd = false;
+    this.camBlind = false;   // a front-camera-blinded warning whose fault light is still on
   }
 
   unitFor(settings, f) {
@@ -346,7 +348,13 @@ export class Hud {
     const aeb = f && f.aeb && f.aeb.warning && f.aeb.warning.v;
     show('aeb', aeb ? 'red' : false);
     const fault = f && f.warnings && f.warnings.sysFault && f.warnings.sysFault.v;
-    show('warn', fault ? (fault >= 2 ? 'red' : 'amber') : false);
+    // "Front camera blinded" (text 17): the car shows a red camera light for as long as the fault light that
+    // came with it stays on (about a minute), so the HUD shows that in red here instead of the amber triangle
+    const text = f && f.warnings && f.warnings.text && f.warnings.text.v;
+    if (text === CAM_BLIND_TEXT) this.camBlind = true;
+    else if (!fault) this.camBlind = false;
+    show('camBlind', this.camBlind ? 'red' : false);
+    show('warn', fault && !this.camBlind ? (fault >= 2 ? 'red' : 'amber') : false);
   }
 
   _alerts(state, op, f) {
@@ -359,7 +367,8 @@ export class Hud {
       const w = f.warnings;
       if (w.takeover && w.takeover.v >= 1 && w.takeover.v <= 3) items.push({ cls: 'critical', t1: 'Take control', t2: 'Fisker ADAS takeover request' });
       if (f.aeb && f.aeb.warning && f.aeb.warning.v >= 2) items.push({ cls: 'critical', t1: 'Collision warning', t2: prettyLabel(f.aeb.warning.n) });
-      if (w.text && w.text.v) items.push({ cls: 'userPrompt', t1: prettyLabel(w.text.n), t2: 'Fisker ADAS' });
+      if (w.text && w.text.v === CAM_BLIND_TEXT) items.push({ cls: 'critical', t1: 'Front camera blinded', t2: 'Fisker ADAS' });
+      else if (w.text && w.text.v) items.push({ cls: 'userPrompt', t1: prettyLabel(w.text.n), t2: 'Fisker ADAS' });
       if (w.highPriority && w.highPriority.v) items.push({ cls: 'userPrompt', t1: prettyLabel(w.highPriority.n), t2: '' });
     }
     const notice = state.server && state.server.notice;

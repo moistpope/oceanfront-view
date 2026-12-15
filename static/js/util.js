@@ -119,6 +119,8 @@ const ICONS = {
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   bsd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="7" width="10" height="13" rx="3"/><path d="M3 9c-1 2-1 4 0 6M21 9c1 2 1 4 0 6"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.2v.3" stroke-linecap="round"/></svg>',
+  // front camera blinded (ADAS warning text 17): a camera with a slash, drawn red like the car's own light
+  camBlind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3l1.5-2.5h7L17 8.5h3v10H4z"/><circle cx="12" cy="13.2" r="3.2"/><path d="M3 3l18 18"/></svg>',
   aeb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16l2-6h12l2 6v3H4z"/><path d="M12 2v4M7 4l1.5 2.5M17 4l-1.5 2.5"/></svg>',
   // car controls mockup (carcatalog.js)
   fan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c-.5-3.2.4-6.2 3.2-6.2 2.6 0 2.6 3.3-.2 4.6M13.8 12c3.2-.5 6.2.4 6.2 3.2 0 2.6-3.3 2.6-4.6-.2M12 13.8c.5 3.2-.4 6.2-3.2 6.2-2.6 0-2.6-3.3.2-4.6M10.2 12c-3.2.5-6.2-.4-6.2-3.2 0-2.6 3.3-2.6 4.6.2"/></svg>',
