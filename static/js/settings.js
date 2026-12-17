@@ -232,7 +232,7 @@ export class Settings {
     this.drivingNavTurns(nav, p, put);
     body.append(el('div.section',
       el('h3', 'Following distance'),
-      el('p.desc', 'openpilot driving personality (used with openpilot longitudinal control). The Fisker ADAS time gap is set with the steering wheel buttons.'),
+      el('p.desc', 'openpilot driving personality, used when Autospeed is on. Otherwise the Fisker ADAS time gap is set with the steering wheel buttons.'),
       this.app.segmented([['0', 'Aggressive'], ['1', 'Standard'], ['2', 'Relaxed']], String(p.LongitudinalPersonality ?? 1), v => put({ LongitudinalPersonality: Number(v) })),
     ));
     if (typeof p.FiskerACCTerrain === 'boolean') {
@@ -301,8 +301,10 @@ export class Settings {
         auto ? el('details', el('summary', 'Used before the first GPS fix'), el('div.rows', ...manual)) : null));
     }
     body.append(el('div.section', el('div.rows',
-      el('div.row', el('div.lbl', el('b', 'Experimental mode'), el('small', 'End-to-end longitudinal from the driving model.')),
-        this.app.switch(!!p.ExperimentalMode, v => put({ ExperimentalMode: v }))),
+      // Fisker Autospeed: openpilot's speed control through the car's ACC; off = the car's own ACC drives
+      typeof p.FiskerAutospeed === 'boolean' && el('div.row', el('div.lbl', el('b', 'Autospeed (experimental)'),
+        el('small', 'With ACC engaged, sunnypilot controls speed through the car\'s ACC. Off = the car\'s own ACC. Applied at the next car start.')),
+        this.app.switch(p.FiskerAutospeed, v => put({ FiskerAutospeed: v }))),
       el('div.row', el('div.lbl', el('b', 'Use metric units'), el('small', 'Device-wide setting; the HUD follows the cluster unit when available.')),
         this.app.switch(!!p.IsMetric, v => put({ IsMetric: v }))),
     )));
