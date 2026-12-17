@@ -69,7 +69,16 @@ export function fitStream(width, height, vw, vh, M = null, zoom = 1) {
 }
 
 // What the Road and Wide views draw over the picture (Settings > comma > Camera view overlays; settings.camOverlays)
-export const DEFAULT_OVERLAYS = { lanes: true, edges: true, path: true, lead: true, objects: true };
+export const DEFAULT_OVERLAYS = {
+  lanes: true, edges: true, path: true, lead: true, objects: true,
+  pathEngagedOnly: true,   // the path only while sunnypilot is engaged (steering or speed)
+  planColor: true,         // the path coloured by the planned acceleration when openpilot controls the speed (Autospeed)
+  stopLine: true,          // where the plan stops, and the slowest planned speed ahead (curves)
+  gap: true,               // the following distance the planner wants behind the lead
+  leadInfo: true,          // distance, closing speed and time gap by the lead chevron
+  radar: true,             // the front radar's raw tracks as dots on the road
+  takeover: true,          // the path orange while the driver overrides or steering is paused
+};
 
 // The comma camera (openpilot's model frame) sits this far behind the front bumper (world_model.js modelXOffset)
 export const CAMERA_BEHIND_BUMPER = 1.6;   // m
@@ -141,6 +150,39 @@ export function leadChevron(lead, point, vw, vh) {
     chevron: [[x + sz * 1.25, y + sz], [x, y], [x - sz * 1.25, y + sz]],
     alpha: alpha / 255,
   };
+}
+
+const STOP_SPEED = 0.5;          // m/s: the plan counts as stopped below this
+const MOVING_SPEED = 1.5;        // m/s: no stop line or curve speed when we're not moving
+const CURVE_DROP = 2.2;          // m/s (~5 mph): a slow-down smaller than this isn't worth a label
+
+/**
+ * Where the planned speed (webhud's `speeds`, one per path point) says the car stops, and the slowest speed it plans
+ * ahead before that (a bend, a queue): {stop: {d}} and {curve: {d, v}}, each null when there's none. d is along the
+ * path (its x), v in m/s.
+ */
+export function planMarks(path, speeds, vEgo) {
+  const out = { stop: null, curve: null };
+  const n = Math.min(path?.length || 0, speeds?.length || 0);
+  if (n < 2 || !(vEgo > MOVING_SPEED)) return out;
+  let low = -1;
+  for (let i = 1; i < n; i++) {
+    if (speeds[i] < STOP_SPEED) { out.stop = { d: path[i][0] }; break; }
+    if (low < 0 || speeds[i] < speeds[low]) low = i;
+  }
+  // a slow-down to a speed it then holds or picks up from: the lowest point, if it's well below now (no label on the
+  // way to a stop: the stop line says it)
+  if (!out.stop && low > 0 && vEgo - speeds[low] > CURVE_DROP && low < n - 1) out.curve = { d: path[low][0], v: speeds[low] };
+  return out;
+}
+
+/** The lead's label: distance, closing speed (in the car's unit, + when it pulls away) and the time gap at our speed. */
+export function leadLabel(lead, vEgo, unit) {
+  const k = unit === 'kmh' ? 3.6 : 2.23694;
+  const rel = Math.round(lead.v * k);
+  const parts = [`${Math.round(lead.d)} m`, `${rel > 0 ? '+' : rel < 0 ? '\u2212' : ''}${Math.abs(rel)} ${unit === 'kmh' ? 'km/h' : 'mph'}`];
+  if (vEgo > MOVING_SPEED) parts.push(`${(lead.d / vEgo).toFixed(1)} s`);
+  return parts.join(' \u00b7 ');
 }
 
 /** The colour along the path in experimental mode, from the planned acceleration (model_renderer.py). */

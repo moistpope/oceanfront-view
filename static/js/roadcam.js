@@ -7,8 +7,8 @@
 // here too, onto each frame from the model output computed from that frame (roadcam_geom.js has the maths).
 import { $, iconSvg, setClass, setText } from './util.js';
 import {
-  CAMERAS, CAMERA_BEHIND_BUMPER, DEFAULT_OVERLAYS, LINE_HALF_WIDTH, MICI, PATH_HALF_WIDTH, ZOOM, accelColor, avcCodec, fitStream, indexAt, leadChevron,
-  lineRibbon, modelFor, parseFrame, pathDistance, projector,
+  CAMERAS, CAMERA_BEHIND_BUMPER, DEFAULT_OVERLAYS, LINE_HALF_WIDTH, MICI, PATH_HALF_WIDTH, STATUS, ZOOM, accelColor, avcCodec, fitStream, indexAt,
+  leadChevron, leadLabel, lineRibbon, modelFor, parseFrame, pathDistance, planMarks, projector,
 } from './roadcam_geom.js';
 import { CommaScreen } from './commaui.js';
 
@@ -26,6 +26,7 @@ const MODES = ['road', 'wide', 'mirror'];   // mirror: the comma 4's screen, wit
 const PATH_COLORS = {            // bottom to top (model_renderer.py THROTTLE_COLORS / NO_THROTTLE_COLORS)
   throttle: ['rgba(13,248,122,.4)', 'rgba(114,255,92,.35)', 'rgba(114,255,92,0)'],
   idle: ['rgba(242,242,242,.4)', 'rgba(242,242,242,.35)', 'rgba(242,242,242,0)'],
+  override: ['rgba(255,149,0,.45)', 'rgba(255,170,40,.35)', 'rgba(255,170,40,0)'],   // the driver has the wheel
 };
 const WIDE_CAM_MAX_SPEED = 5, ROAD_CAM_MIN_SPEED = 10;   // m/s: the comma 4 goes wide in experimental mode below these
 const CONTROLS_MS = 4000;        // a tap shows the controls this long
@@ -466,7 +467,14 @@ export class RoadCam {
     const show = { ...DEFAULT_OVERLAYS, ...(this.app.settings?.camOverlays || {}) };
     const path = m.path || [];
     if (!path.length) return;
+    const hud = this.hud;
+    const status = hud?.status || (m.engaged ? STATUS.ENGAGED : STATUS.DISENGAGED);
+    const engaged = status !== STATUS.DISENGAGED;
+    const vEgo = hud?.vEgo ?? 0;
     const reach = pathDistance(path, null);
+    // the ground under a point d along the path (z down)
+    const groundAt = (d) => (path[indexAt(path, d)]?.[2] || 0) + (m.pathZ || 0);
+    if (show.radar) this.drawRadar(ctx, groundAt, project);
     if (show.objects) this.drawObjects(ctx, path, m.pathZ || 0, project);
     if (show.lanes) (m.lanes || []).forEach((line, i) => {
       const p = m.laneProbs?.[i] ?? 0;
@@ -479,11 +487,15 @@ export class RoadCam {
 
     const lead = m.leads?.[0] || null;
     const ribbon = lineRibbon(path, PATH_HALF_WIDTH, m.pathZ || 0, pathDistance(path, lead), project);
-    if (show.path && ribbon.length >= 3) {
+    // openpilot drives the speed (Autospeed, or experimental mode) and is engaged: the plan is what the car will do
+    const planning = engaged && m.longControl && status !== STATUS.LAT_ONLY;
+    if (show.path && ribbon.length >= 3 && (engaged || !show.pathEngagedOnly)) {
       const ys = ribbon.map(p => p[1]);
       const bottom = Math.min(vh, Math.max(...ys)), top = Math.max(0, Math.min(...ys));
       const g = ctx.createLinearGradient(0, bottom, 0, top);
-      if (m.experimental && m.accel?.length) {
+      if (show.takeover && status === STATUS.OVERRIDE) {
+        PATH_COLORS.override.forEach((c, i) => g.addColorStop(i / 2, c));
+      } else if (m.accel?.length && (m.experimental || (show.planColor && planning))) {
         // colored by the planned acceleration along the path: each point's color where it lands on screen
         const n = Math.min(Math.floor(ribbon.length / 2), m.accel.length);
         for (let i = 0; i < n; i += 2) {
@@ -499,6 +511,37 @@ export class RoadCam {
       fill(ribbon, g);
     }
 
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const unit = this.app.hud?.unitFor?.(this.app.settings || {}, this.app.state?.fisker) || 'mph';
+    // a bar across the path d along it, with a label over its middle
+    const bar = (d, depth, color, label) => {
+      if (!(d > 1) || d > reach + 5) return;
+      const y = path[indexAt(path, d)]?.[1] || 0, z = groundAt(d);
+      const q = [project(d, y - PATH_HALF_WIDTH * 1.4, z), project(d, y + PATH_HALF_WIDTH * 1.4, z),
+                 project(d + depth, y + PATH_HALF_WIDTH * 1.4, z), project(d + depth, y - PATH_HALF_WIDTH * 1.4, z)];
+      if (q.some(p => !p)) return;
+      fill(q, color);
+      if (!label) return;
+      ctx.save();
+      ctx.font = `700 ${Math.round(13 * dpr)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = 'rgba(0,0,0,.6)';
+      ctx.fillStyle = '#fff';
+      const x = (q[0][0] + q[1][0]) / 2, ty = Math.min(q[2][1], q[3][1]) - 3 * dpr;
+      ctx.strokeText(label, x, ty);
+      ctx.fillText(label, x, ty);
+      ctx.restore();
+    };
+    if (show.stopLine && planning) {
+      const marks = planMarks(path, m.speeds, vEgo);
+      if (marks.stop) bar(marks.stop.d, 0.6, 'rgba(255,59,48,.85)', 'STOP');
+      if (marks.curve) bar(marks.curve.d, 0.4, 'rgba(255,214,10,.7)', `${Math.round(marks.curve.v * (unit === 'kmh' ? 3.6 : 2.23694))}`);
+    }
+    // the following gap the planner wants, as a band on the path: the lead settles at its far edge
+    if (show.gap && planning && lead && m.gap > 0) bar(m.gap, 1.0, 'rgba(90,200,250,.35)', null);
+
     // the comma screen draws the lead only when openpilot controls the speed; here it's the overlay setting
     if (show.lead) {
       for (const ld of m.leads || []) {
@@ -509,8 +552,44 @@ export class RoadCam {
         const c = leadChevron(ld, pt, vw, vh);
         fill(c.glow, 'rgb(218,202,37)');
         fill(c.chevron, `rgba(201,34,49,${c.alpha})`);
+        if (show.leadInfo && ld.i === 0) {
+          ctx.save();
+          ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.lineWidth = 3 * dpr;
+          ctx.strokeStyle = 'rgba(0,0,0,.6)';
+          ctx.fillStyle = '#fff';
+          const text = leadLabel(ld, vEgo, unit), ty = Math.max(...c.glow.map(p => p[1])) + 4 * dpr;
+          ctx.strokeText(text, c.chevron[1][0], ty);
+          ctx.fillText(text, c.chevron[1][0], ty);
+          ctx.restore();
+        }
       }
     }
+  }
+
+  /** The front radar's raw tracks (the 3D view's Radar objects) as dots on the road, to check them against the picture. */
+  drawRadar(ctx, groundAt, project) {
+    const objs = this.app.state?.radar?.objects;
+    if (!Array.isArray(objs) || !objs.length) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    ctx.save();
+    for (const o of objs) {
+      if (!(o.x > 1) || o.x > OBJECT_RANGE || (o.age ?? RADAR_MATURE_AGE) < RADAR_MATURE_AGE) continue;
+      const d = o.x + CAMERA_BEHIND_BUMPER;
+      const p = project(d, -o.y, groundAt(d));
+      if (!p) continue;
+      const r = Math.max(2.5, Math.min(7, 140 / d)) * dpr;
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,45,85,.75)';
+      ctx.fill();
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.strokeStyle = 'rgba(255,255,255,.8)';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /**
@@ -564,6 +643,7 @@ export class RoadCam {
 
 const OBJECT_CONF = 0.35;      // the 3D view draws objects from this confidence (scene.js CONF_HIDE)
 const OBJECT_RANGE = 150;      // m ahead
+const RADAR_MATURE_AGE = 20;   // radar cycles (1.3 s) before a track is drawn, as the 3D view (scene.js)
 // width and height when the object list doesn't give them, by class (m; scene.js WORLD_DIMS)
 const OBJECT_SIZE = { car: [1.9, 1.6], truck: [2.5, 3.0], motorcycle: [0.8, 1.5], bicycle: [0.6, 1.6], pedestrian: [0.5, 1.75],
   animal: [0.5, 0.9], small: [0.45, 0.75], large: [2.0, 2.0], unknown: [0.6, 1.0] };

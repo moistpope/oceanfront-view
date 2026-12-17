@@ -208,7 +208,14 @@ export class CommaPanel {
       ['lanes', 'Lane lines', 'The model\'s lane lines, brighter the surer it is'],
       ['edges', 'Road edges', 'The model\'s road edges, in red'],
       ['path', 'Planned path', 'The path openpilot plans to drive'],
+      ['pathEngagedOnly', 'Path only when engaged', 'Hide the planned path while sunnypilot isn\'t steering or driving the speed'],
+      ['planColor', 'Path shows Autospeed\'s plan', 'With Autospeed driving, the path turns green where it plans to speed up and red where it plans to slow down'],
+      ['takeover', 'Takeover tint', 'The path turns orange while you override the steering or it\'s paused'],
+      ['stopLine', 'Stop line and curve speed', 'With Autospeed driving: a red STOP bar where it plans to stop, and the slowest speed it plans ahead (a bend, a queue)'],
+      ['gap', 'Following gap', 'With Autospeed driving and a car ahead: a blue band where it wants the lead to sit, for the following distance South sets'],
       ['lead', 'Lead car', 'The chevron under the car openpilot follows (its model and the radar), whether or not it controls the speed'],
+      ['leadInfo', 'Lead details', 'Under the chevron: distance, closing speed (minus when you\'re catching it) and time gap'],
+      ['radar', 'Radar dots', 'The front radar\'s raw tracks as red dots on the road (needs the comma), to check them against the picture and the boxes'],
       ['objects', 'Detected objects', 'A box on each car, truck, bike or person the HUD\'s world model sees (the car\'s radar and ADAS ' +
         'camera and the comma, fused), as the 3D view draws them: red for an emergency-braking threat, amber for the blind spot'],
     ];
