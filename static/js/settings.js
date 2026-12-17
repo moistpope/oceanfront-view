@@ -232,7 +232,7 @@ export class Settings {
     this.drivingNavTurns(nav, p, put);
     body.append(el('div.section',
       el('h3', 'Following distance'),
-      el('p.desc', 'openpilot driving personality, used when Autospeed is on. Otherwise the Fisker ADAS time gap is set with the steering wheel buttons.'),
+      el('p.desc', 'openpilot driving personality, used when Autospeed is on; a short press of South on the wheel steps through it too. With Autospeed off, South sets the car\'s own ACC gap.'),
       this.app.segmented([['0', 'Aggressive'], ['1', 'Standard'], ['2', 'Relaxed']], String(p.LongitudinalPersonality ?? 1), v => put({ LongitudinalPersonality: Number(v) })),
     ));
     if (typeof p.FiskerACCTerrain === 'boolean') {
