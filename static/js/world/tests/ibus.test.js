@@ -107,6 +107,16 @@ test('a steady message outlives the one-second keepalive gap when the decoder is
   assert.equal(lax.state(13.1).vehicle.outsideTempC, null);       // a silent bus still drops it
 });
 
+test('the outside temperature comes with the unit the driver set on the car (0x529)', () => {
+  const w = new FiskerWorld(ibus, { staleS: 3.0 });
+  assert.equal(w.state(1.0).vehicle.tempUnit, null);
+  // a frame from route 28 (UK car: Celsius, miles)
+  w.update([[0x529, Uint8Array.from([0x6c, 0x75, 0x87, 0xff, 0x05, 0xa0, 0x10, 0x80]), 0]], 2.0);
+  assert.equal(w.state(2.0).vehicle.tempUnit, 'c');
+  w.update([[0x529, ibus.messages.get(0x529).encode({ ICC_TempUnit: 1 }), 0]], 3.0);
+  assert.equal(w.state(3.0).vehicle.tempUnit, 'f');
+});
+
 test('without the motors, the power bar reads the VCU battery power, sign flipped to driving', () => {
   const w = new FiskerWorld(ibus, { staleS: 3.0 });
   w.update([[0x554, ibus.messages.get(0x554).encode({ VCU_HVBattActPwr: -21.5 }), 0]], 1.0);

@@ -57,7 +57,9 @@ RX = {
             # the VCU's energy counters by consumer, driving and charging (hud.js energy details)
             0x578, 0x579, 0x57A, 0x57B, 0x57C,
             # parking brake, the 12 V battery's charge and health, the park lock, the car's clock
-            0x268, 0x2AC, 0x383, 0x62F],
+            0x268, 0x2AC, 0x383, 0x62F,
+            # the head unit's display settings: the driver's temperature and distance units (hud.js)
+            0x529],
   "IBUS2": [0xE9, 0x236, 0x321, 0x363, 0x369, 0x503, 0x504, 0x505, 0x580, 0x5A4, 0x630, 0x634, 0x641, 0x35B, 0x52A,
             # the telematics box's GPS position and altitude, and the head unit's ADASIS map horizon (pose.js, map matching)
             0x525, 0x526, 0x250, 0x251, 0x252, 0x255, 0x361, 0x362,
