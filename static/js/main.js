@@ -30,7 +30,8 @@ const DEFAULTS = {
   laneHeadingSign: 1, laneCurvatureSign: 1, objectHeadingSign: 1, laneConfThreshold: LANE_CONF_THRESHOLD,
   showFps: true, renderScale: 'auto', showMusic: true, showNav: true, demoInfotainment: false, demoCarState: false, carDemo: false,
   calibration: true, mapPrefetchKm: 25, mapSource: 'auto', osKey: '', osCap: 5000, positionSource: 'car', systemBars: false, roadcam: 'mirror', groundStyle: 'perforated', egoSurface: 'auto',
-  camOverlays: { lanes: true, edges: true, path: true, lead: true, objects: true },
+  camOverlays: { lanes: true, edges: true, path: true, lead: true, objects: true, pathEngagedOnly: true, planColor: true,
+    stopLine: true, gap: true, leadInfo: true, radar: true, takeover: true },
   layout: 'auto', drum: false, driverSide: 'auto',
 };
 

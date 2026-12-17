@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   BounceFilter, FRAME_HEADER_BYTES, Filter, accelColor, arcBarPts, avcCodec, blendColors, fitStream, interp, leadChevron,
-  lengthIdx, lineRibbon, miciFrame, miciPolygon, modelFor, nalUnits, parseFrame, pathDistance, projectRaw, projector,
+  leadLabel, lengthIdx, lineRibbon, miciFrame, miciPolygon, modelFor, nalUnits, parseFrame, pathDistance, planMarks, projectRaw, projector,
 } from '../../roadcam_geom.js';
 
 const GOLDEN = JSON.parse(readFileSync(new URL('./fixtures/mici_golden.json', import.meta.url)));
@@ -155,5 +155,26 @@ describe('roadcam projection', () => {
     assert.equal(modelFor(models, 12, 'road'), models[1]);          // none for 12: the latest before it
     assert.equal(modelFor(models, 12, 'wide'), models[1]);          // the wide camera's frame is frameIdExtra
     assert.equal(modelFor(models, 9, 'road'), null);
+  });
+});
+
+describe('roadcam plan marks', () => {
+  const path = [0, 5, 10, 20, 30, 40, 50].map(x => [x, 0, 0]);
+  test('a plan that slows to a stop puts the stop where the speed runs out, and no curve label', () => {
+    const m = planMarks(path, [15, 12, 8, 4, 1, 0.2, 0], 15);
+    assert.deepEqual(m, { stop: { d: 40 }, curve: null });
+  });
+  test('a slow-down it picks up from is a curve speed at its lowest point', () => {
+    const m = planMarks(path, [20, 18, 15, 13, 14, 17, 20], 20);
+    assert.deepEqual(m, { stop: null, curve: { d: 20, v: 13 } });
+  });
+  test('a small dip, standing still or a short plan show nothing', () => {
+    assert.deepEqual(planMarks(path, [20, 19.5, 19, 19, 19.5, 20, 20], 20), { stop: null, curve: null });
+    assert.deepEqual(planMarks(path, [0, 0, 0, 0, 0, 0, 0], 0), { stop: null, curve: null });
+    assert.deepEqual(planMarks(path, undefined, 20), { stop: null, curve: null });
+  });
+  test('the lead label: distance, closing speed in the unit, time gap', () => {
+    assert.equal(leadLabel({ d: 28.4, v: -1.34 }, 17.75, 'mph'), '28 m \u00b7 \u22123 mph \u00b7 1.6 s');
+    assert.equal(leadLabel({ d: 10, v: 1 }, 0, 'kmh'), '10 m \u00b7 +4 km/h');
   });
 });
