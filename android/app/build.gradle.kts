@@ -47,8 +47,8 @@ android {
         applicationId = "ai.sunnypilot.webhud"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.7.5"
+        versionCode = 25
+        versionName = "1.7.6"
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
         manifestPlaceholders["updateRepo"] = updateRepo
     }
