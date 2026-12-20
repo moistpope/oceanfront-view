@@ -25,6 +25,7 @@ export class Settings {
     this.tab = 'display';
     this.sigBus = 'IBUS1';
     this.comma = new CommaPanel(app);
+    this.comma.warm();   // connect to the comma now, not when its tab is first opened
     this.displaySection = 'general';
     $('#btn-settings').innerHTML = iconSvg('gear');
     $('#settings-close').innerHTML = iconSvg('close');

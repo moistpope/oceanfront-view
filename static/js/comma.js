@@ -17,6 +17,9 @@ import { DEFAULT_OVERLAYS } from './roadcam_geom.js';
 
 const SECTIONS = [['overview', 'Overview'], ['log', 'Log'], ['procs', 'Processes'], ['routes', 'Routes'], ['bookmarks', 'Bookmarks'], ['updates', 'Updates'], ['debug', 'Debug']];
 const LOG_MS = 1500, PROCS_MS = 5000, STATUS_MS = 5000, JOB_MS = 700;
+// in the background, with the Comma tab closed: how often to ask the app about the comma, and how old the device
+// reading may get before it is read again (the open tab reads it again once it is older than INFO_OPEN_MS)
+const WARM_MS = 10000, INFO_WARM_MS = 120000, INFO_OPEN_MS = 20000;
 // repositories to start from (any https:// or git@ repository works); List branches shows what each has
 const FORKS = ['https://github.com/sunnypilot/sunnypilot.git', 'https://github.com/commaai/openpilot.git', 'https://github.com/moistpope/sunnypilot.git'];
 
@@ -85,6 +88,39 @@ export class CommaPanel {
 
   every(ms, fn) { this.timers.push(setInterval(fn, ms)); }
 
+  /** Connects to the comma from the app's start rather than when the Comma tab is first opened: asks the app about it
+   *  every few seconds (which starts the app's SSH check), puts the app's key on the comma by itself the first time the
+   *  comma turns it down, and reads the device once SSH works. The tab then opens with all of that already there. */
+  warm() {
+    if (!this.inApp || this.warmTimer) return;
+    const tick = () => { if (!this.active) this.refreshStatus(); };   // the open tab asks on its own
+    tick();
+    this.warmTimer = setInterval(tick, WARM_MS);
+  }
+
+  /** After each status: authorize the key if the comma doesn't take it yet (once per comma address, so a comma that
+   *  keeps refusing isn't asked again and again; Authorize on the comma is still there), then keep the device read. */
+  async autoConnect() {
+    const st = this.status, d = st && st.device;
+    if (!d || this.autoBusy) return;
+    const ssh = st.ssh || {};
+    if (ssh.ok) { this.wantInfo(this.active ? INFO_OPEN_MS : INFO_WARM_MS); return; }
+    // no key yet, or the comma refuses it (new or reflashed): never past a changed host key, the driver trusts that
+    const refused = !st.key || (ssh.ok === false && /doesn't accept/.test(ssh.error || ''));
+    if (!refused || this.autoAuthorized === d.host) return;
+    this.autoAuthorized = d.host;
+    this.autoBusy = true;
+    try {
+      this.status = await this.call('POST', '/authorize');   // makes the key first if there is none
+      this.rerender();
+      if (this.status.ssh && this.status.ssh.ok) this.wantInfo(0);
+    } catch (e) {
+      // the Overview shows SSH's state and keeps the button
+    } finally {
+      this.autoBusy = false;
+    }
+  }
+
   // ---- rendering --------------------------------------------------------------------------------------
 
   render(body, keep = false) {
@@ -130,6 +166,7 @@ export class CommaPanel {
     } finally {
       this.statusBusy = false;
     }
+    this.autoConnect();
   }
 
   /** A button that runs fn once at a time, showing it's busy. */
@@ -255,7 +292,7 @@ export class CommaPanel {
       ));
     };
     fill();
-    this.wantInfo();
+    this.wantInfo(INFO_OPEN_MS);
   }
 
   async loadInfo() {
@@ -263,9 +300,11 @@ export class CommaPanel {
     try { this.info = await this.call('GET', '/info'); this.infoError = null; } catch (e) { this.infoError = e.message; }
   }
 
-  /** Read the comma's state if it isn't here yet (at most every 10 s, so a failing read doesn't loop). */
-  wantInfo() {
-    if (this.info || this.infoLoading || Date.now() - (this.infoAt || 0) < 10000) return;
+  /** Read the comma's state if it isn't here yet, or (with maxAge) is older than that; what was read stays on screen
+   *  meanwhile. At most every 10 s, so a failing read doesn't loop. */
+  wantInfo(maxAge = Infinity) {
+    const age = Date.now() - (this.infoAt || 0);
+    if (this.infoLoading || age < 10000 || (this.info && age < maxAge)) return;
     this.infoLoading = true;
     this.loadInfo().then(() => { this.infoLoading = false; this.rerender(); });
   }
