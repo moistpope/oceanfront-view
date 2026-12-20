@@ -370,7 +370,9 @@ export class CommaPanel {
     this.noteDrafts = this.noteDrafts || {};
     const r = this.marks;
     c.append(el('p.desc', 'Moments marked with the bookmark button beside the menu. The comma keeps the stretch of drive around each one. ' +
-      'Submit one to send its log and video to GitHub as an issue.'),
+      'Submit one to send its log and video to GitHub as an issue.' + (r && r.faultsOn
+        ? ' Faults are marked by themselves, and offered for sending once the car is in Park.'
+        : r && (r.github || {}).token ? ' Faults are marked by themselves only on the repo owner\'s own fork.' : '')),
     el('div.btns', { style: { marginTop: 0, marginBottom: '12px' } },
       this.button('Mark now', () => this.app.markMoment()), this.button('Refresh', () => this.loadBookmarks())));
     if (!r) {
@@ -412,7 +414,7 @@ export class CommaPanel {
       const status = b.issue ? el('a', { href: b.issue.url, target: '_blank', rel: 'noopener' }, `Issue #${b.issue.number}`)
         : b.status ? b.status : b.files && b.files.length ? `${fmtBytes(b.size)} to send` : 'Its files are gone';
       c.append(el('div.section.bm',
-        el('h3', when, el('small', `${b.route.split('--')[1] || b.route} · segment ${b.segment}, ${Math.round(b.offset)} s in`)),
+        el('h3', b.auto ? el('span.bm-fault', 'Fault') : null, when, el('small', `${b.route.split('--')[1] || b.route} · segment ${b.segment}, ${Math.round(b.offset)} s in`)),
         facts.length ? el('p.desc', facts.join(' · ')) : null,
         note,
         el('p.desc', status),

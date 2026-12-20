@@ -13,6 +13,7 @@ import { CarCommands } from './cancmd.js';
 import { Settings } from './settings.js';
 import { VehicleState } from './vehicle.js';
 import { RoadCam } from './roadcam.js';
+import { FaultPrompt } from './faultprompt.js';
 import { Region } from './region.js';
 import { setCountry, currentCountry } from './regional.js';
 
@@ -117,6 +118,7 @@ class App {
     this.info = new Infotainment(this);
     this.carState = new CarState(this);
     this.cmd = new CarCommands(this);   // sending to the car, through the app
+    this.faultPrompt = new FaultPrompt(this);   // after a drive with faults, offer to send them to GitHub
     // every frame the app reads on the car's buses also goes to the worker, which keeps the car's own view of the world
     window.addEventListener('webhud:can', (e) => { if (this.worker && Array.isArray(e.detail)) this.worker.postMessage({ type: 'ibus', t: Date.now() / 1000, frames: e.detail }); });
     // the screen's own location, while the position source is 'device' (the app only sends it then)
@@ -477,6 +479,7 @@ class App {
     const comma = this.commaConnected;
     if (comma !== this._commaWas) { this._commaWas = comma; if (this.ui.isOpen) this.ui.show(this.ui.tab, true); }
     setClass($('#btn-mark'), 'hidden', !comma);
+    try { this.faultPrompt?.tick(); } catch (e) { this.reportError(e); }
     // a link that went quiet without closing (Wi-Fi dropped) is abandoned and tried again, without a word
     if (this.connected && performance.now() - this.lastMsgAt > STALE_MS) this.reconnectNow();
     this.updateConnChip();

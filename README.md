@@ -48,6 +48,8 @@ and openpilot, and the app manages it over SSH.
 - **Bookmarks:** the bookmark button beside the menu marks the moment on the comma, which keeps that stretch of
   the drive. *Comma → Bookmarks* lists them with a note each, and *Submit* sends one's log and video to a GitHub repo
   (set there; use a private one) as an issue.
+  On the repo owner's own fork the comma also marks every fault disengagement and collision warning by itself,
+  and once the car is in Park the HUD offers to send that drive's faults as one issue.
 - **Ready to take over:** on a Fisker, the steering icon breathes amber with *Not ready* while sunnypilot still
   leaves the car as stock after starting, and turns green for a moment once it's ready.
 - **Debug tools:** *Signals* tab (live CAN browser), object stats, radar tracks, frame-rate counter
@@ -116,7 +118,7 @@ version, which the cars need to see an update (see [android/README.md](android/R
 - `GET /api/status`, `GET /api/routes`, `POST /api/replay`, `PUT /api/upload?name=<file>`
 - `GET|PUT /api/params`, `GET|PUT|DELETE /api/overrides`
 - `GET /api/ssh`, `POST|DELETE /api/ssh/authorize`
-- `GET|POST|DELETE /api/bookmarks`, `POST /api/bookmarks/submit`, `PUT /api/bookmarks/github`: marked moments, and
+- `GET|POST|DELETE /api/bookmarks`, `POST /api/bookmarks/submit|dismiss`, `PUT /api/bookmarks/github`: marked moments, and
   submitting one as a GitHub issue (its log and video as files on the repo's `logs` release)
 - `GET /map/tile/<lat>/<lon>/<name>`, `GET /map/features/<klat>/<klon>`, `POST /map/prefetch`, `GET /map/status`
 - WebSocket `/ws`: `{type: hello}`, then `{type: tick, data: {now, reset?, can, op, mode, replay, server}}` at 20 Hz.

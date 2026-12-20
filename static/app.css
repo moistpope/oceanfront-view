@@ -241,6 +241,13 @@ input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; backgroun
 input[type=range]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--accent); }
 input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 
+.faultprompt { position: absolute; inset: 0; margin: auto; height: fit-content; width: min(460px, 92vw); padding: 20px 22px; z-index: 19; animation: pop .2s ease-out; }
+.bm-fault { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #fff; background: var(--amber); border-radius: 6px; padding: 2px 6px; }
+.faultprompt h3 { margin: 0 0 8px; font-size: 18px; font-weight: 650; color: var(--amber); }
+.faultprompt ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.faultprompt ul b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.faultprompt .cm-field { margin: 4px 0 0; }
+.faultprompt .btns { margin-top: 10px; }
 .toast { position: absolute; left: 50%; bottom: calc(var(--bottom-h, 16px) + 8px); transform: translateX(-50%); padding: 10px 16px; border-radius: 12px; background: rgba(20,22,26,.92); color: #fff; font-size: 14px; z-index: 20; max-width: 90vw; text-align: center; }
 
 /* ---------- settings sheet ---------- */
