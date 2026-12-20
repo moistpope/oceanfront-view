@@ -243,6 +243,20 @@ export class Hud {
     else if (tja && (tja.v === 3 || tja.v === 4)) { latCls = 'active'; latText = 'Fisker autosteer'; }
     else if (!cc && f && f.vehicle && f.vehicle.epsLatCtrl && f.vehicle.epsLatCtrl.v === 2) { latCls = 'active'; latText = 'Steering'; }   // the car's own buses: the EPS is being steered
     else if ((mads && mads.available) || (ss && ss.engageable) || (!cc && f && f.vehicle && f.vehicle.epsLatCtrl && f.vehicle.epsLatCtrl.v === 1)) latCls = 'available';
+    // Fisker: until its ADAS has started and the car has stopped once or driven steadily, sunnypilot leaves the car as
+    // stock and refuses to engage (carStateSP.takeoverHeld). Say so all the time, not only on a refused press, and say
+    // when it's ready.
+    const held = !!(op.carStateSP && op.carStateSP.takeoverHeld);
+    const now = performance.now();
+    if (this.takeoverWasHeld && !held) this.takeoverReadyAt = now;
+    this.takeoverWasHeld = held;
+    if (held) {
+      latCls = 'waiting';
+      latText = op.carState && op.carState.standstill ? 'sunnypilot starting' : 'Not ready · drive straight or stop once';
+    } else if (!latText && this.takeoverReadyAt && now - this.takeoverReadyAt < 5000) {
+      latCls = latCls || 'ready';
+      latText = 'sunnypilot ready';
+    }
     setClassName(this.latIcon, 'assist-icon ' + latCls);
     // the wheel sensor: hands drawn on the wheel while it feels them; the plain wheel with them off or no reading
     const hod = f && f.assist && f.assist.handsOnWheel;
