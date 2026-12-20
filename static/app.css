@@ -143,6 +143,10 @@ html.lowfx #drive { background: transparent; }
 .assist-icon.override { background: var(--accent-soft); color: var(--accent); }
 .assist-icon.warn { background: var(--amber); color: #fff; }
 .assist-icon.steering { background: var(--amber); color: #fff; }   /* the driver steering, sunnypilot engaged: as the "You Are Steering" alert */
+/* sunnypilot not ready to take over yet (Fisker takeover held): a slowly breathing amber ring; then green once it's ready */
+.assist-icon.waiting { color: var(--amber); box-shadow: inset 0 0 0 2px var(--amber); animation: breathe 2s ease-in-out infinite; }
+.assist-icon.ready { color: #fff; background: var(--green); }
+@keyframes breathe { 50% { opacity: .45; } }
 
 .setspeed {
   width: 58px; height: 58px; border-radius: 50%; border: 3px solid var(--faint); display: flex; flex-direction: column;

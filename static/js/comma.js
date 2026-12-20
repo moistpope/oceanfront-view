@@ -12,10 +12,10 @@
 //
 // Long actions are jobs on the app: their output streams into a card at the top of the tab, and they carry on
 // when the tab is closed. Anything that disturbs openpilot asks first, and the app refuses it while the car moves.
-import { el, fmtBytes, fmtTime, setText } from './util.js';
+import { api, el, fmtBytes, fmtTime, setText } from './util.js';
 import { DEFAULT_OVERLAYS } from './roadcam_geom.js';
 
-const SECTIONS = [['overview', 'Overview'], ['log', 'Log'], ['procs', 'Processes'], ['routes', 'Routes'], ['updates', 'Updates'], ['debug', 'Debug']];
+const SECTIONS = [['overview', 'Overview'], ['log', 'Log'], ['procs', 'Processes'], ['routes', 'Routes'], ['bookmarks', 'Bookmarks'], ['updates', 'Updates'], ['debug', 'Debug']];
 const LOG_MS = 1500, PROCS_MS = 5000, STATUS_MS = 5000, JOB_MS = 700;
 // repositories to start from (any https:// or git@ repository works); List branches shows what each has
 const FORKS = ['https://github.com/sunnypilot/sunnypilot.git', 'https://github.com/commaai/openpilot.git', 'https://github.com/moistpope/sunnypilot.git'];
@@ -102,13 +102,19 @@ export class CommaPanel {
     const content = el('div');
     body.append(content);
     ({ overview: () => this.overview(content), log: () => this.log(content), procs: () => this.procs(content), routes: () => this.routesView(content),
-      updates: () => this.updates(content), debug: () => this.debug(content) })[this.section]();
+      bookmarks: () => this.bookmarksView(content), updates: () => this.updates(content), debug: () => this.debug(content) })[this.section]();
     if (!keep || !this.status) this.refreshStatus();
     this.every(STATUS_MS, () => this.refreshStatus());
     if (this.job && !this.job.done) this.followJob();
   }
 
-  rerender() { if (this.active && this.app.ui.isOpen && this.app.ui.tab === 'comma') this.app.ui.show('comma', true); }
+  rerender() {
+    if (!(this.active && this.app.ui.isOpen && this.app.ui.tab === 'comma')) return;
+    // not under someone typing a bookmark's note or the GitHub settings: the next refresh catches up
+    const a = document.activeElement;
+    if (a && this.body && this.body.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return;
+    this.app.ui.show('comma', true);
+  }
 
   async refreshStatus() {
     if (this.statusBusy) return;   // the app may be waiting on an SSH check
@@ -340,6 +346,89 @@ export class CommaPanel {
   }
 
   // ---- routes ---------------------------------------------------------------------------------------------
+
+  // ---- bookmarks ----------------------------------------------------------------------------------------
+  // "Mark this moment" (the bookmark button by the menu) notes where the comma's recording is, keeps that stretch
+  // from being deleted, and lists it here. Submit uploads that minute's log and low-res video to a GitHub repo
+  // (a private one: the log holds the drive's GPS track) and opens an issue there linking them. All through the
+  // bridge (webhud bookmarks.py); the comma does the upload, so it needs internet (the hotspot's, or Wi-Fi).
+
+  async loadBookmarks() {
+    try {
+      const r = await api('/api/bookmarks');
+      const changed = JSON.stringify(r) !== JSON.stringify(this.marks);
+      this.marks = r;
+      this.marksError = null;
+      if (changed) this.rerender();
+    } catch (e) {
+      this.marks = null;
+      if (this.marksError !== e.message) { this.marksError = e.message; this.rerender(); }
+    }
+  }
+
+  bookmarksView(c) {
+    this.noteDrafts = this.noteDrafts || {};
+    const r = this.marks;
+    c.append(el('p.desc', 'Moments marked with the bookmark button beside the menu. The comma keeps the stretch of drive around each one. ' +
+      'Submit one to send its log and video to GitHub as an issue.'),
+    el('div.btns', { style: { marginTop: 0, marginBottom: '12px' } },
+      this.button('Mark now', () => this.app.markMoment()), this.button('Refresh', () => this.loadBookmarks())));
+    if (!r) {
+      c.append(el('p.desc', this.marksError ? `Couldn't ask the comma: ${this.marksError}. Bookmarks need sunnypilot from Dec 20 or later.` : 'Reading…'));
+      if (!this.marksError) this.loadBookmarks();
+      this.every(5000, () => this.loadBookmarks());
+      return;
+    }
+    // while one is uploading, follow it
+    this.every(r.bookmarks.some(b => b.submitting) ? 1500 : 5000, () => this.loadBookmarks());
+
+    const gh = r.github || {};
+    const ready = !!(gh.repo && gh.token);
+    const repo = el('input.cm-field', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'owner/repo, e.g. benkayuk/fisker-logs', value: gh.repo || '' });
+    const token = el('input.cm-field', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: gh.token ? 'Token saved (type to replace)' : 'Fine-grained token' });
+    const ghSec = el('details', { open: !ready }, el('summary', ready ? `GitHub: ${gh.repo}` : 'GitHub: not set up'),
+      el('div.section',
+        el('p.desc', 'Use a private repo with at least one commit (a README). The token needs Contents and Issues set to Read and write, on that repo only. ' +
+          'It stays on the comma and is never shown again.'),
+        repo, token,
+        el('div.btns', this.button('Save', async () => {
+          const body = { repo: repo.value };
+          if (token.value) body.token = token.value;
+          await api('/api/bookmarks/github', { method: 'PUT', body });
+          this.app.toast('Saved');
+          await this.loadBookmarks();
+        }, { cls: '.primary' }))));
+    c.append(el('div.section', ghSec));
+
+    if (!r.bookmarks.length) { c.append(el('p.desc', r.recording ? 'No bookmarks yet.' : 'No bookmarks yet. The comma records only while the car is on.')); return; }
+    for (const b of r.bookmarks) {
+      const when = b.localTime || new Date(b.time * 1000).toLocaleString();
+      const note = el('textarea.cm-field', { rows: 2, placeholder: 'What happened? (goes in the issue)', style: { height: 'auto', padding: '8px 12px' },
+        oninput: (e) => { this.noteDrafts[b.id] = e.target.value; } });
+      note.value = this.noteDrafts[b.id] ?? b.note ?? '';
+      const ctx = b.context || {};
+      const facts = [ctx.speed && ctx.speed.split(' (')[1] ? ctx.speed.split(' (')[1].replace(')', '') : null,
+        ctx.engaged === 'yes' ? 'engaged' : null, ctx.takeoverHeld === 'yes' ? 'not ready' : null, ctx.alert ? `“${ctx.alert}”` : null].filter(Boolean);
+      const status = b.issue ? el('a', { href: b.issue.url, target: '_blank', rel: 'noopener' }, `Issue #${b.issue.number}`)
+        : b.status ? b.status : b.files && b.files.length ? `${fmtBytes(b.size)} to send` : 'Its files are gone';
+      c.append(el('div.section.bm',
+        el('h3', when, el('small', `${b.route.split('--')[1] || b.route} · segment ${b.segment}, ${Math.round(b.offset)} s in`)),
+        facts.length ? el('p.desc', facts.join(' · ')) : null,
+        note,
+        el('p.desc', status),
+        el('div.btns', { style: { marginTop: '4px' } },
+          this.button(b.issue ? 'Submit again' : 'Submit', async () => {
+            await api('/api/bookmarks/submit', { method: 'POST', body: { id: b.id, note: note.value } });
+            delete this.noteDrafts[b.id];
+            this.app.toast(b.recording ? 'Sending once the comma finishes recording this minute' : 'Sending');
+            await this.loadBookmarks();
+          }, { cls: '.primary', disabled: !ready || b.submitting || !(b.files && b.files.length), key: 'submit' + b.id }),
+          this.button('Delete', async () => {
+            await api('/api/bookmarks?id=' + encodeURIComponent(b.id), { method: 'DELETE' });
+            await this.loadBookmarks();
+          }, { disabled: b.submitting, key: 'del' + b.id }))));
+    }
+  }
 
   routesView(c) {
     if (this.needSsh(c)) return;

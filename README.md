@@ -45,6 +45,11 @@ and openpilot, and the app manages it over SSH.
   overlay drawn on each frame from the model output computed from that frame (`static/js/roadcam.js`).
 - **Comma tab:** SSH management of the comma (start/stop openpilot, logs, processes, routes and replay,
   updates, branch and fork switching, panda firmware).
+- **Bookmarks:** the bookmark button beside the menu marks the moment on the comma, which keeps that stretch of
+  the drive. *Comma → Bookmarks* lists them with a note each, and *Submit* sends one's log and video to a GitHub repo
+  (set there; use a private one) as an issue.
+- **Ready to take over:** on a Fisker, the steering icon breathes amber with *Not ready* while sunnypilot still
+  leaves the car as stock after starting, and turns green for a moment once it's ready.
 - **Debug tools:** *Signals* tab (live CAN browser), object stats, radar tracks, frame-rate counter
   with auto render resolution, and demo modes for music, navigation, car state and parking.
 
@@ -111,6 +116,8 @@ version, which the cars need to see an update (see [android/README.md](android/R
 - `GET /api/status`, `GET /api/routes`, `POST /api/replay`, `PUT /api/upload?name=<file>`
 - `GET|PUT /api/params`, `GET|PUT|DELETE /api/overrides`
 - `GET /api/ssh`, `POST|DELETE /api/ssh/authorize`
+- `GET|POST|DELETE /api/bookmarks`, `POST /api/bookmarks/submit`, `PUT /api/bookmarks/github`: marked moments, and
+  submitting one as a GitHub issue (its log and video as files on the repo's `logs` release)
 - `GET /map/tile/<lat>/<lon>/<name>`, `GET /map/features/<klat>/<klon>`, `POST /map/prefetch`, `GET /map/status`
 - WebSocket `/ws`: `{type: hello}`, then `{type: tick, data: {now, reset?, can, op, mode, replay, server}}` at 20 Hz.
   The page may send `{type: want, bus0: [ids] | null}`: while live, only those IDs come from the comma's
