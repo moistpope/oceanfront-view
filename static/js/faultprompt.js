@@ -66,7 +66,7 @@ export class FaultPrompt {
       status.textContent = 'Sending…';
       try {
         await api('/api/bookmarks/submit', { method: 'POST', body: { ids, note: note.value.trim() ? note.value.trim() : undefined } });
-        this.app.toast('Sending to GitHub. Comma → Bookmarks shows how it goes.', 4000);
+        this.app.toast('Sending. Comma → Bookmarks shows how it goes.', 4000);
         this.list = null;
         this.polledAt = -1e9;
         done();
@@ -90,7 +90,9 @@ export class FaultPrompt {
       el('h3', pending.length > 1 ? `${pending.length} faults were detected on ${thisDrive ? 'this' : 'your last'} drive`
         : `A fault was detected on ${thisDrive ? 'this' : 'your last'} drive`),
       el('ul', items),
-      el('p.desc', 'Send the log and video around each one to GitHub as an issue?'),
+      el('p.desc', (this.list.github || {}).via === 'relay'
+        ? `Send the log, video and GPS track around each one to ${(this.list.github || {}).maintainer || 'the fork\'s maintainer'}, who maintains your sunnypilot, to look into?`
+        : 'Send the log and video around each one to GitHub as an issue?'),
       note, status,
       el('div.btns', submit, notNow, close));
     document.getElementById('app').append(this.node);

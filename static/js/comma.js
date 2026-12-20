@@ -369,10 +369,14 @@ export class CommaPanel {
   bookmarksView(c) {
     this.noteDrafts = this.noteDrafts || {};
     const r = this.marks;
+    const gh = (r && r.github) || {};
+    const ready = !!gh.via;
+    const relay = gh.via === 'relay';
     c.append(el('p.desc', 'Moments marked with the bookmark button beside the menu. The comma keeps the stretch of drive around each one. ' +
-      'Submit one to send its log and video to GitHub as an issue.' + (r && r.faultsOn
+      (relay ? `Submit one to send its log, video and GPS track to ${gh.maintainer || 'the fork\'s maintainer'} as a report.`
+        : 'Submit one to send its log and video to GitHub as an issue.') + (r && r.faultsOn
         ? ' Faults are marked by themselves, and offered for sending once the car is in Park.'
-        : r && (r.github || {}).token ? ' Faults are marked by themselves only on the repo owner\'s own fork.' : '')),
+        : gh.token ? ' Faults are marked by themselves only on the repo owner\'s own fork.' : '')),
     el('div.btns', { style: { marginTop: 0, marginBottom: '12px' } },
       this.button('Mark now', () => this.app.markMoment()), this.button('Refresh', () => this.loadBookmarks())));
     if (!r) {
@@ -384,11 +388,11 @@ export class CommaPanel {
     // while one is uploading, follow it
     this.every(r.bookmarks.some(b => b.submitting) ? 1500 : 5000, () => this.loadBookmarks());
 
-    const gh = r.github || {};
-    const ready = !!(gh.repo && gh.token);
     const repo = el('input.cm-field', { type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'owner/repo, e.g. benkayuk/fisker-logs', value: gh.repo || '' });
     const token = el('input.cm-field', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: gh.token ? 'Token saved (type to replace)' : 'Fine-grained token' });
-    const ghSec = el('details', { open: !ready }, el('summary', ready ? `GitHub: ${gh.repo}` : 'GitHub: not set up'),
+    // on the fork's owner's sunnypilot, reports go through its relay with nothing to set up; a repo of your own wins
+    const ghSec = el('details', { open: !ready }, el('summary', relay ? `Reports go to ${gh.maintainer || 'the fork\'s maintainer'} (your own repo instead)`
+      : ready ? `GitHub: ${gh.repo}` : 'GitHub: not set up'),
       el('div.section',
         el('p.desc', 'Use a private repo with at least one commit (a README). The token needs Contents and Issues set to Read and write, on that repo only. ' +
           'It stays on the comma and is never shown again.'),
@@ -411,7 +415,8 @@ export class CommaPanel {
       const ctx = b.context || {};
       const facts = [ctx.speed && ctx.speed.split(' (')[1] ? ctx.speed.split(' (')[1].replace(')', '') : null,
         ctx.engaged === 'yes' ? 'engaged' : null, ctx.takeoverHeld === 'yes' ? 'not ready' : null, ctx.alert ? `“${ctx.alert}”` : null].filter(Boolean);
-      const status = b.issue ? el('a', { href: b.issue.url, target: '_blank', rel: 'noopener' }, `Issue #${b.issue.number}`)
+      const status = b.issue ? (b.issue.url ? el('a', { href: b.issue.url, target: '_blank', rel: 'noopener' }, `Issue #${b.issue.number}`)
+        : `Sent as report #${b.issue.number}`)
         : b.status ? b.status : b.files && b.files.length ? `${fmtBytes(b.size)} to send` : 'Its files are gone';
       c.append(el('div.section.bm',
         el('h3', b.auto ? el('span.bm-fault', 'Fault') : null, when, el('small', `${b.route.split('--')[1] || b.route} · segment ${b.segment}, ${Math.round(b.offset)} s in`)),
