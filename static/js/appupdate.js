@@ -1,7 +1,7 @@
 // Oceanscape's own version and its updates, for the Software sheet. The Android app (AppUpdater, at
 // /app/update on its own server) asks the repository's GitHub releases for a newer APK, downloads it, checks it
 // (the release's SHA-256, this app, the same signing key) and installs it: silently through root, which starts the
-// app again, else Android's own installer asks on screen. The HUD restarts either way, so not while the car moves.
+// app again, else Android's own installer asks on screen. The HUD restarts either way, so not while openpilot steers or drives the speed.
 // In a plain browser there's no app to update: the page is whatever the server serves.
 import { el, fmtBytes, setClass } from './util.js';
 
@@ -80,7 +80,7 @@ export class AppUpdate {
     const l = this.st.latest;
     if (!confirm(`Install Oceanscape ${l.version}? It downloads ${fmtBytes(l.size)}, then the HUD restarts with the new version.`)) return;
     try {
-      this.st = await this.call('POST', '/install', { speed: this.app.ui.comma.speed() });
+      this.st = await this.call('POST', '/install', { busy: this.app.ui.comma.busyReason(false) || '' });
       this.error = null;
     } catch (e) {
       this.error = e.message;
