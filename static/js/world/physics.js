@@ -302,11 +302,9 @@ export class PhysFilter {
 
 // ---- the body that's drawn -------------------------------------------------------------------------------
 
-const PURSUIT_S = 0.9;       // s of travel ahead the steering aims at (pure pursuit), at least PURSUIT_MIN_M
-const PURSUIT_MIN_M = 3.0;
-const GAP_GAIN = 1.2;        // 1/s: the speed it adds per metre it trails its estimate (or takes off, ahead of it)
-const SPEED_TAU = 0.35;      // s: how quickly it takes up the speed it wants
-const STEER_RATE = 0.6;      // rad/s at the front wheels: how fast it can turn its wheels
+const FOLLOW_TAU = 0.1;       // s: a moving body eases onto its estimate's position and heading over about this long
+const GAP_GAIN = 1.2;        // 1/s: the speed a walker or slow body adds per metre it trails its estimate
+const SPEED_TAU = 0.35;      // s: how quickly a walker takes up the speed it wants
 const SETTLED_SV = 3.0;     // m/s: the speed's sigma below which the estimate's speed is known (settled tracks: ~2)
 const SNAP_M = 6.0;          // farther than this from its estimate, or than SNAP_S of its travel, it's put there
 const SNAP_S = 0.4;          // (a new object, a re-association)
@@ -316,10 +314,11 @@ const CREEP_V = 1.0;           // ...at least this fast (m/s)...
 const SLOW_TURN = 25 * Math.PI / 180;         // ...and turns toward the estimate's heading this fast (rad/s)...
 const HEADING_DEADBAND = 3 * Math.PI / 180;   // ...once it's more than this off
 
-/** A road user as it's drawn: a kinematic bicycle driven by steering and throttle under its class's limits toward
- *  its filter's estimate, so what's seen moves like a vehicle, whatever the sensors' noise does to the estimate.
- *  It can't turn on the spot, slide, or change speed harder than its class can; when it's far off (a new object,
- *  a correction of metres) it's put where it should be instead. Has what separate() needs (X, P, footprint, vel). */
+/** A road user as it's drawn, following its filter's estimate (itself a kinematic bicycle held to its class's
+ *  limits). Moving, it eases onto the estimate within FOLLOW_TAU, so a correction is a short glide rather than a
+ *  jump, without lagging behind or swinging past it; slow, it goes straight to the estimate at a walking pace and
+ *  turns gently; when it's far off (a new object, a correction of metres) it's put where it should be instead. Has
+ *  what separate() needs (X, P, footprint, vel). */
 export class SimBody {
   constructor(f) {
     this.X = f.X.slice();
@@ -344,7 +343,6 @@ export class SimBody {
     // only starts driving itself once there's a speed to drive at
     if (Math.sqrt(f.P[3][3]) > SETTLED_SV) { this.X = T.slice(); this.delta = Math.atan(T[5] * this.wheelbase); return; }
     if (err > Math.max(SNAP_M, SNAP_S * Math.abs(T[3]))) { this.X = T.slice(); this.delta = 0; this.snaps = (this.snaps || 0) + 1; return; }
-    const c = Math.cos(X[2]), s = Math.sin(X[2]);
     if (L.walks) {
       // walking: straight toward where it should be, at a walker's pace and acceleration; turning freely
       const want = Math.min(L.vMax, Math.abs(T[3]) + GAP_GAIN * err);
@@ -377,32 +375,18 @@ export class SimBody {
       return;
     }
     this.slowV = undefined;
-    // speed: the estimate's, plus what closes the gap along our heading (reversing only as the estimate does)
-    const along = ex * c + ey * s;
-    let want = T[3] * Math.cos(wrap(T[2] - X[2])) + GAP_GAIN * along;
-    want = clamp(want, T[3] < -0.3 ? -L.reverse : 0, L.vMax);
-    const v = X[3], av = Math.abs(v);
-    const push = Math.min(L.accel, L.power / (massOf(this.cls, this.dims) * Math.max(av, 1)), L.latMax);
-    const a = clamp((want - v) / SPEED_TAU, v >= 0 ? -L.brake : -push, v >= 0 ? push : L.brake);
-    // steering: pure pursuit to a point ahead on the estimate's path
-    const look = Math.max(PURSUIT_MIN_M, av * PURSUIT_S);
-    const gx = T[0] + Math.cos(T[2]) * look * Math.sign(T[3] || 1), gy = T[1] + Math.sin(T[2]) * look * Math.sign(T[3] || 1);
-    const dx = gx - X[0], dy = gy - X[1];
-    const lx = dx * c + dy * s, ly = -dx * s + dy * c;
-    const ld2 = Math.max(lx * lx + ly * ly, 1e-6);
-    let k = (v >= 0 ? 1 : -1) * 2 * ly / ld2;
-    const kGrip = L.latMax / Math.max(av * av, 1e-6);
-    k = clamp(k, -Math.min(L.kMax, kGrip), Math.min(L.kMax, kGrip));
-    const wantDelta = Math.atan(k * this.wheelbase);
-    this.delta += clamp(wantDelta - this.delta, -STEER_RATE * dt, STEER_RATE * dt);
-    const kNow = Math.tan(this.delta) / this.wheelbase;
-    // integrate the bicycle (stopping at zero rather than through it)
-    let v1 = v + a * dt, ds;
-    if ((v > 0 && v1 < 0) || (v < 0 && v1 > 0)) { ds = v * (-v / a) / 2; v1 = 0; } else ds = (v + v1) / 2 * dt;
-    const dpsi = kNow * ds, hm = X[2] + dpsi / 2;
-    X[0] += ds * Math.cos(hm); X[1] += ds * Math.sin(hm);
-    X[2] = wrap(X[2] + dpsi);
-    X[3] = v1; X[4] = a; X[5] = kNow;
+    // moving: the estimate is a kinematic bicycle already (PhysFilter), so the body takes its speed, acceleration and
+    // curvature and eases onto its position and heading within FOLLOW_TAU. A body that steered itself toward the
+    // estimate (pure pursuit, its wheels turned at a limited rate) trailed it by about half a second and swung past
+    // it: a car the sensors put a metre to one side and back was drawn two metres out and back, turned 15 deg, a lead
+    // weaving in front of us on a straight road (route 0000008e--0964b50624--10..12)
+    const ds = X[3] * dt, dpsi = X[5] * ds, hm = X[2] + dpsi / 2;   // on along its own path first...
+    X[0] += ds * Math.cos(hm); X[1] += ds * Math.sin(hm); X[2] = wrap(X[2] + dpsi);
+    const kf = 1 - Math.exp(-dt / FOLLOW_TAU);                      // ...then onto the estimate
+    X[0] += (T[0] - X[0]) * kf; X[1] += (T[1] - X[1]) * kf;
+    X[2] = wrap(X[2] + wrap(T[2] - X[2]) * kf);
+    X[3] = T[3]; X[4] = T[4]; X[5] = T[5];
+    this.delta = Math.atan(T[5] * this.wheelbase);
   }
 }
 

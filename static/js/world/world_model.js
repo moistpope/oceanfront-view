@@ -47,6 +47,10 @@
 // would plainly see a car and doesn't: standing in our path, within its range, with nothing nearer to
 // hide it.
 //
+// Moving vehicles near a lane's centre and pointing along it are also held to it, gently, by openpilot's lane lines
+// (_lanePull): the radar's bearing alone set a lead weaving a metre either way on a straight road. A car its sensor
+// sees moving away from the centre, already a metre off it, is changing lanes and is let go for a while.
+//
 // Frames: world (x, y, heading) is fixed to the ground with an arbitrary origin, reset on seek. The ego
 // frame is x forward from the front bumper, y left, like every other HUD object list.
 import { pyRound } from './dbc.js';
@@ -105,6 +109,26 @@ const MOVING_FRAC = 0.06;          // the Doppler and ego speed scales may be (4
 const CONF_RISE_S = 0.5;           // confidence eases toward its target over about this long, in data time...
 const CONF_FALL_S = 0.25;
 const CONF_COAST_S = 0.3;          // ...but can't rise once no source has reported the object for this long, and a moving one fades out
+
+// lanes: a moving vehicle keeps to a lane. openpilot's lane lines (modelV2) give a gentle extra measurement of where
+// across its lane a car is and which way it points, so sensor noise (the radar's bearing, ~1 deg: half a metre at
+// 30 m) can't set it weaving or drifting over a line it isn't crossing
+const LANE_SIGMA_Y = 0.4;          // m: across the lane, about its centre...
+const LANE_SIGMA_PSI = 4 * Math.PI / 180;   // ...and its heading along the lane (1 sigma)
+const LANE_RATE_S = 0.1;           // s: applied at most this often per track (the sigmas are per application)
+const LANE_GATE_Y = 1.4;           // m: only within this of a lane's centre...
+const LANE_GATE_PSI = 12 * Math.PI / 180;   // ...pointing within this of the lane's direction...
+const LANE_MIN_V = 4.0;            // ...moving at least this fast (m/s over ground)...
+const LANE_MAX_X = 70.0;           // ...and within this far ahead of our front bumper (m), where the lines are good
+const LANE_MIN_PROB = 0.4;         // both lines of a lane at least this likely
+const LANE_W = [2.4, 4.6];         // m: a lane's plausible width
+const LANE_STALE_S = 0.5;          // lanes older than this aren't used
+export const MODEL_LATENCY_S = 0.1;   // modelV2's lanes: camera frame to publish
+const LANE_LEAVE_V = 0.5;          // m/s: its sensor seeing it move away from the lane's centre this fast (over...
+const LANE_LEAVE_WINDOW_S = 0.6;   // ...about this long)...
+const LANE_LEAVE_OFF = 1.0;        // ...once it's seen this far off the centre, it's changing lanes: it's let go...
+const LANE_LEAVE_HOLD_S = 2.0;     // ...for this long
+const LANE_CLASSES = new Set(['car', 'truck', 'motorcycle', 'unknown']);
 
 
 // ---- sensor calibration ----------------------------------------------------------------------------
@@ -249,6 +273,36 @@ export class EgoOdometry {
 
 function bisectLeft(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
 function bisectRight(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (x < a[m]) hi = m; else lo = m + 1; } return lo; }
+
+/** How fast points [t, x, y] (world) move across direction dir (m/s, left +): a least-squares slope; 0 for too few. */
+function acrossSpeed(pts, dir) {
+  if (!pts || pts.length < 5 || pts[pts.length - 1][0] - pts[0][0] < 0.3) return 0;
+  const nx = -Math.sin(dir), ny = Math.cos(dir), n = pts.length;
+  const mt = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1] * nx + p[2] * ny, 0) / n;
+  let stt = 0, sty = 0;
+  for (const p of pts) { const d = p[0] - mt; stt += d * d; sty += d * (p[1] * nx + p[2] * ny - my); }
+  return stt > 0 ? sty / stt : 0;
+}
+
+/** The nearest point of a polyline (world [x, y] points, in order) to (x, y): how far the line is to the point's left
+ *  (m, along the line's left normal; negative: to its right) and which way the line runs there (rad). null when the
+ *  point is beyond either end. */
+function nearestOnLine(line, x, y) {
+  let best = null;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [ax, ay] = line[i], [bx, by] = line[i + 1];
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    if (l2 < 1e-6) continue;
+    const u = ((x - ax) * dx + (y - ay) * dy) / l2;
+    if (u < 0 || u > 1) continue;
+    const px = ax + u * dx, py = ay + u * dy, dist = Math.hypot(x - px, y - py);
+    if (!best || dist < best.dist) {
+      const l = Math.sqrt(l2);
+      best = { dist, d: ((x - px) * dy - (y - py) * dx) / l, dir: Math.atan2(dy, dx) };
+    }
+  }
+  return best;
+}
 
 export function toWorld(pose, x, y) {
   const [px, py, h] = pose;
@@ -456,6 +510,7 @@ export class WorldModel {
     this.sticky = new Map();   // "src:sid" -> track id
     this.srcSeen = {};         // src -> time of its latest measurement
     this.modelSeen = -1e9;     // time of openpilot's latest model output, leads or not
+    this.lanes = null;         // openpilot's lane lines in the world frame (setLanes)
     this.lastNow = null;
   }
 
@@ -463,6 +518,16 @@ export class WorldModel {
 
   /** openpilot's model looked at t. Where it reported no lead, it saw no car. */
   modelRan(t) { this.modelSeen = Math.max(this.modelSeen, t); }
+
+  /** openpilot's lane lines as seen at t: lines (left to right, y left, x m ahead of the model's camera) and each
+   *  line's probability; xOffset (m) takes the camera's x to the front bumper's. Kept in the world frame. */
+  setLanes(t, lines, probs, xOffset = 0.0) {
+    if (!Array.isArray(lines) || lines.length < 2) { this.lanes = null; return; }
+    const pose = this.odo.pose(t);
+    const world = lines.map(pts => (pts || []).filter(p => p[0] + xOffset >= 0 && p[0] + xOffset <= LANE_MAX_X + 10)
+      .map(p => toWorld(pose, p[0] + xOffset, p[1])));
+    this.lanes = { t, pose, lines: world, probs: probs || lines.map(() => 1.0) };
+  }
 
   /** Fuse everything measured up to FUSION_DELAY_S ago; return the objects as of `now`. */
   step(now) {
@@ -481,6 +546,7 @@ export class WorldModel {
     }
     this._merge();
     this._separate(cutoff);
+    this._lanePull(cutoff);
     this._prune(cutoff);
     this._confidence(cutoff, paused);
     return this._output(now);
@@ -502,6 +568,7 @@ export class WorldModel {
     const meas = [];
     for (const m of batch) {
       const z = toWorld(pose, m.x, m.y);
+      m.wx = z[0]; m.wy = z[1];   // where it was seen (world), for _annotate
       const Rg = matmul(matmul(R, [[m.sx ** 2, 0], [0, m.sy ** 2]]), Rt);   // gates association
       const k2 = 1.0 / m.weight ** 2;                                       // weighs the update
       let v = null, Rv = null;
@@ -589,6 +656,14 @@ export class WorldModel {
 
   _annotate(tr, m, resid, h) {
     tr.n += 1;
+    // where one sensor of it has seen it lately (world), to tell a lane change from the lane's hold (_lanePull): the
+    // radar's track, else the camera list's, under one id (another id is another history)
+    if (m.src === 'radar' || (m.src === 'adas' && !('radar' in tr.last))) {
+      const key = `${m.src}:${m.sid}`;
+      if (tr.seenKey !== key) { tr.seenKey = key; tr.seen = []; }
+      tr.seen.push([m.t, m.wx, m.wy]);
+      while (tr.seen.length && m.t - tr.seen[0][0] > LANE_LEAVE_WINDOW_S) tr.seen.shift();
+    }
     tr.last[m.src] = m.t;
     tr.sources[m.src] = { id: m.sid, t: m.t, dx: resid[0], dy: resid[1], info: m.info };
     const rank = SOURCE_RANK[m.src];
@@ -705,6 +780,54 @@ export class WorldModel {
     const distinct = (a, b) => seenApart(this.tracks.get(a), this.tracks.get(b), t);
     const same = separate([...this.tracks.values()].map(tr => ({ f: tr.f, id: tr.id })), ego, 3, distinct);
     if (same.length) this._merge(same);
+  }
+
+  /** Moving vehicles near a lane's centre and along it are held to it, gently (LANE_*): a measurement of where across
+   *  the lane they are (its centre, as sure as LANE_SIGMA_Y, saying nothing along it) and of their heading (the
+   *  lane's). One clearly crossing a line, or off any lane, is left to its sensors. As of t (the tracks are there). */
+  _lanePull(t) {
+    const L = this.lanes;
+    if (!L || t - L.t > LANE_STALE_S || t < L.t - LANE_STALE_S) return;
+    const egoPose = this.odo.pose(t);
+    for (const tr of this.tracks.values()) {
+      if (!tr.confirmed || !LANE_CLASSES.has(tr.f.cls) || tr.f.speed < LANE_MIN_V || tr.f.X[3] < 0) continue;
+      if (tr.laneT !== undefined && t - tr.laneT < LANE_RATE_S && t >= tr.laneT) continue;
+
+      const [ex] = toEgo(egoPose, tr.pos[0], tr.pos[1]);
+      if (ex < 0 || ex > LANE_MAX_X) continue;
+      // each line's nearest point to the car: where across it the car is (left +) and which way it runs
+      const at = L.lines.map(line => nearestOnLine(line, tr.pos[0], tr.pos[1]));
+      let best = null;
+      for (let i = 0; i + 1 < at.length; i++) {
+        const a = at[i], b = at[i + 1];
+        if (!a || !b || (L.probs[i] ?? 0) < LANE_MIN_PROB || (L.probs[i + 1] ?? 0) < LANE_MIN_PROB) continue;
+        const w = a.d - b.d;   // the left line's offset less the right's: the lane's width there
+        if (w < LANE_W[0] || w > LANE_W[1]) continue;
+        const off = (a.d + b.d) / 2;   // the car's offset from the lane's centre (left +)... negated: centre - car
+        if (Math.abs(off) > LANE_GATE_Y) continue;
+        const dir = Math.atan2(Math.sin(a.dir) + Math.sin(b.dir), Math.cos(a.dir) + Math.cos(b.dir));
+        if (Math.abs(wrap(tr.f.X[2] - dir)) > LANE_GATE_PSI) continue;
+        if (!best || Math.abs(off) < Math.abs(best.off)) best = { off, dir };
+      }
+      if (!best) continue;
+      // moving across the lane, as its sensor sees it (not the estimate, which the lane holds): let go a while
+      if (tr.seen && tr.seen.length) {
+        const nx = -Math.sin(best.dir), ny = Math.cos(best.dir), p = tr.seen[tr.seen.length - 1];
+        const seenOff = (p[1] - tr.pos[0]) * nx + (p[2] - tr.pos[1]) * ny - best.off;   // left of the centre, as seen
+        const vAcross = acrossSpeed(tr.seen, best.dir);
+        if (Math.abs(seenOff) > LANE_LEAVE_OFF && vAcross * Math.sign(seenOff) > LANE_LEAVE_V) tr.laneFree = t + LANE_LEAVE_HOLD_S;
+      }
+      if (tr.laneFree !== undefined && t < tr.laneFree && t > tr.laneFree - LANE_LEAVE_HOLD_S - 1) continue;
+      // the centre beside the car (a.d is the line's offset from the car, left +, so the centre is off to the left)
+      const c = Math.cos(best.dir), s = Math.sin(best.dir);
+      const z = [tr.pos[0] - s * best.off, tr.pos[1] + c * best.off];
+      const R = [[c, -s], [s, c]];
+      const Rp = matmul(matmul(R, [[1e4, 0], [0, LANE_SIGMA_Y ** 2]]), transpose(R));
+      tr.f.updatePos(z, Rp);
+      tr.f.updateHeading(best.dir, LANE_SIGMA_PSI);
+      tr.f.settle();
+      tr.laneT = t;
+    }
   }
 
   _prune(cutoff) {

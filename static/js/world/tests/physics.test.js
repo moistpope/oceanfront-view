@@ -112,6 +112,23 @@ describe('the drawn body', () => {
     near(b.X[2], Math.PI / 2, 0.06, 'there in the end');
   });
 
+  test('a moving body keeps up with a weaving estimate, without swinging past it', () => {
+    // an estimate drifting a metre either way every 4 s at 15 m/s, as the radar puts a lead on a town road: the body
+    // that steered itself toward it trailed by ~0.5 s and swung up to twice as far out
+    const f = new PhysFilter(0, 0, I2(0.3), 0, 0.05, 15, 0.5, 'car');
+    const b = new SimBody(f);
+    let worst = 0, widest = 0;
+    for (let i = 0; i < 200; i++) {
+      const t = (i + 1) * 0.05, w = 2 * Math.PI / 4;
+      const T = [15 * t, Math.sin(w * t), Math.atan2(w * Math.cos(w * t), 15), 15, 0, 0];
+      f.X = T.slice();
+      b.follow(f, T, 0.05);
+      if (i > 40) { worst = Math.max(worst, Math.hypot(b.X[0] - T[0], b.X[1] - T[1])); widest = Math.max(widest, Math.abs(b.X[1])); }
+    }
+    assert.ok(worst < 0.25, `within ${worst} m of its estimate`);
+    assert.ok(widest < 1.1, `no wider than the estimate's 1 m: ${widest} m`);
+  });
+
   test('a slow body goes to its estimate, not off along a wrong heading', () => {
     const f = new PhysFilter(0, 0, I2(0.3), -0.6, 0.05, 0, 0.3, 'car');
     const b = new SimBody(f);   // facing 35 deg right
