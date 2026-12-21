@@ -16,7 +16,7 @@ export function wireFrames(frames) {
   return frames.map(([addr, src, hex]) => [addr, hexToBytes(hex), src]);
 }
 import { FiskerWorld, OBJECT_MSGS } from './fisker_world.js';
-import { MEASURED_CALIBRATION, NO_CALIBRATION, OP_LATENCY_S, WorldModel, adasMeasurement, calibrationToJson, opMeasurements, radarMeasurements } from './world_model.js';
+import { MEASURED_CALIBRATION, MODEL_LATENCY_S, NO_CALIBRATION, OP_LATENCY_S, WorldModel, adasMeasurement, calibrationToJson, opMeasurements, radarMeasurements } from './world_model.js';
 
 const SERVICE_STALE_S = 2.0;
 const ODOMETRY_CAN_S = 0.5;   // carState stands in for the CAN odometry once that's older than this
@@ -92,6 +92,7 @@ export class StateBuilder {
     this._gpsCanT = -1e9;
     this._adasFed = new Map();
     this._rsFed = null;
+    this._mdFed = null;
     this._turnAt = null;
     this.positionSource = 'car';   // 'car': the TBOX's GPS, heading and velocity; 'device': the screen's location
   }
@@ -110,6 +111,7 @@ export class StateBuilder {
     this._gpsCanT = -1e9;
     this._adasFed.clear();
     this._rsFed = null;
+    this._mdFed = null;
   }
 
   get fisker() {
@@ -234,6 +236,11 @@ export class StateBuilder {
       const t = rs.mdMonoTime || tRs;
       meas = meas.concat(opMeasurements(t - OP_LATENCY_S, rs, odo.speed(t), calib));
       this.model.modelRan(t - OP_LATENCY_S);
+    }
+    const md = this.services.modelV2, tMd = this.serviceT.modelV2;
+    if (md !== undefined && tMd !== this._mdFed && now - tMd < 1.0) {
+      this._mdFed = tMd;
+      this.model.setLanes(tMd - MODEL_LATENCY_S, md.laneLines, md.laneLineProbs, calib.modelXOffset);
     }
     return meas;
   }

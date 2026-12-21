@@ -356,3 +356,46 @@ describe('Calibration', () => {
     assert.equal(model.calib.name, 'none');
   });
 });
+
+describe('Lanes', () => {
+  // four lines 3.5 m apart, our lane in the middle (left +), as openpilot's model reports them
+  const LINES = [5.25, 1.75, -1.75, -5.25].map(y => [0, 10, 20, 30, 40, 50, 60, 70, 80].map(x => [x, y]));
+  /** A lead 30 m ahead at our 20 m/s, at y(t) as the radar sees it; the drawn y over time. */
+  function follow(yAt, lanes = true) {
+    const model = new WorldModel(NO_CALIBRATION);
+    const out = [];
+    let next = 0;
+    for (let i = 0; i <= 1400; i++) {
+      const t = i * 0.01;
+      model.odo.update(t, 20.0, 0.0);
+      if (t >= next) {
+        next += 0.065;
+        const vy = (yAt(t + 0.01) - yAt(t)) / 0.01;
+        model.add(radarMeasurements(t, [{ ...radarObj(5, 30.0, yAt(t), { vy, age: 60, cls: 'car', w: 1.9, l: 4.6 }) }], 20.0));
+      }
+      if (i % 5 === 0) {
+        if (lanes) model.setLanes(t, LINES, [1, 1, 1, 1], 0.0);
+        const o = model.step(t)[0];
+        if (o && t > 2) out.push([t, o.y, o.heading]);
+      }
+    }
+    return out;
+  }
+
+  test('a lead its radar puts weaving a metre either way is drawn in its lane', () => {
+    const wander = (t) => Math.sin(2 * Math.PI * t / 4);
+    const held = follow(wander), free = follow(wander, false);
+    const widest = (r) => Math.max(...r.map(o => Math.abs(o[1])));
+    assert.ok(widest(held) < 0.5, `within ${widest(held)} m of the centre`);
+    assert.ok(widest(free) > 0.8, `without lanes it follows the radar: ${widest(free)} m`);
+  });
+
+  test('a lane change still goes through, a little late at most', () => {
+    const change = (t) => (t < 3 ? 0 : t > 7 ? 3.5 : 3.5 * (1 - Math.cos(Math.PI * (t - 3) / 4)) / 2);
+    const r = follow(change);
+    const worst = Math.max(...r.map(([t, y]) => Math.abs(y - change(t))));
+    assert.ok(worst < 1.2, `trails the radar by ${worst} m at most`);
+    const end = r[r.length - 1];
+    assert.ok(Math.abs(end[1] - 3.5) < 0.2, `ends in the next lane: ${end[1]}`);
+  });
+});
