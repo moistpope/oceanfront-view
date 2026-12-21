@@ -24,13 +24,14 @@ import kotlin.concurrent.thread
  *
  *   GET  /app/update           the installed version, the last check and what an update is doing
  *   POST /app/update/check     asks GitHub for the latest release (drafts and pre-releases aren't offered)
- *   POST /app/update/install   {speed}: downloads the release's APK, checks it, and installs it
+ *   POST /app/update/install   {busy}: downloads the release's APK, checks it, and installs it
  *
  * A release is newer when its tag (`v1.2`) is a higher version than the installed versionName. Its APK is checked
  * against the SHA-256 GitHub keeps for the asset, and must be this app, signed by the same key, and not an older
  * versionCode, before anything is installed. With root (the head unit is rooted) `pm install` replaces the app
  * silently and starts it again; without, Android's own installer asks on screen. Either way the HUD restarts, so
- * installing is refused while the car moves. Every request carries the page's [token], as /app/comma does.
+ * installing is refused while openpilot steers or drives the speed (the page's word, `busy`); while just driving
+ * it's fine: the car and the comma don't need the HUD. Every request carries the page's [token], as /app/comma does.
  *
  * Another app on the head unit may also hand over an APK it downloaded itself ([installHandedOver], from
  * [UpdateReceiver]): the same checks and the same install, its outcome sent back to that app.
@@ -61,7 +62,7 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
             val json = when (path.removePrefix("/app/update").trimEnd('/') to method) {
                 "" to "GET" -> status()
                 "/check" to "POST" -> { check(); status() }
-                "/install" to "POST" -> { install(JSONObject(body ?: "{}").optDouble("speed", 0.0)); status() }
+                "/install" to "POST" -> { install(JSONObject(body ?: "{}").optString("busy", "")); status() }
                 else -> throw ApiError(404, "no such request")
             }
             200 to json.toString()
@@ -140,8 +141,8 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
 
     // ---- installing --------------------------------------------------------------------------------------
 
-    private fun install(speed: Double) {
-        if (speed > MOVING_MS) throw ApiError(409, "not while the car is moving: the HUD restarts to update")
+    private fun install(busy: String) {
+        if (busy.isNotBlank()) throw ApiError(409, "not while $busy: the HUD restarts to update")
         if (state in BUSY) throw ApiError(409, "an update is already under way")
         val r = latest ?: throw ApiError(409, "check for an update first")
         if (compareVersions(r.version, installed().versionName.orEmpty()) <= 0) throw ApiError(409, "${r.version} isn't newer than this app")
@@ -362,7 +363,6 @@ class AppUpdater(private val context: Context, private val root: RootShell, priv
         /** owner/name on GitHub: gradle.properties' updateRepo, also the manifest's update_repo. */
         const val REPO = BuildConfig.UPDATE_REPO
         private const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
-        private const val MOVING_MS = 1.0
         private const val ROOT_INSTALL_MS = 120_000L
         private val BUSY = setOf("downloading", "verifying", "installing", "confirm")
         private const val MAX_APK_BYTES = 200L * 1024 * 1024

@@ -17,8 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * The scripts are the app's assets (`assets/comma/`): prelude.sh then actions.sh, info.py or routes.py. Every
  * request carries the page's [token] (`X-App-Token`): the server listens on loopback, which other apps on the
- * head unit can reach too. Anything that disturbs openpilot is refused while the car moves, by the bridge's
- * word or the page's (it reads the speed off the car's own bus).
+ * head unit can reach too. Anything that disturbs openpilot is refused while openpilot steers or drives the
+ * speed, or while the car moves with its own ACC on, by the bridge's word or the page's ([refuseIfBusy]); jobs
+ * that reboot the comma wait for the same on the comma before they do.
  */
 class CommaManager(private val context: Context, private val link: () -> Link) {
     private val key = SshKey(context)
@@ -179,9 +180,11 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
         @Volatile var code: Int? = null
         @Volatile var timedOut = false          // ran past its time: stopped waiting
         @Volatile var lost = false              // the connection closed before the comma said how it ended
+        @Volatile var rebooting = false         // actions.sh said it is rebooting the comma: a dropped connection is the job done
         val startedAt = System.currentTimeMillis()
 
         @Synchronized fun append(s: String) {
+            if (s.contains(REBOOTING)) rebooting = true
             out.append(s)
             if (out.length > MAX_JOB_OUTPUT) {
                 val cut = out.length - MAX_JOB_OUTPUT
@@ -225,7 +228,7 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
             vars["CMD"] = c
         }
         val d = device()
-        if (spec.disturbs) refuseIfMoving(d, req.optDouble("speed", 0.0))
+        if (spec.disturbs) refuseIfBusy(d, req.optDouble("speed", 0.0), req.optString("busy", ""))
         if (spec.disturbs && jobs.values.any { !it.done && ACTIONS[it.action]?.disturbs == true }) throw ApiError(409, "another job is still running")
         val title = spec.title + (vars["BRANCH"]?.let { " $it" } ?: "") + (vars["URL"]?.let { " from $it" } ?: "")
         val j = Job(jobSeq.incrementAndGet(), action, title)
@@ -242,6 +245,7 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
                         j.code = -1
                         j.append("\n[the job took longer than ${spec.timeoutMs / 60_000} min: stopped waiting]\n")
                     }
+                    r.code == -1 && j.rebooting -> j.code = 0
                     r.code == -1 -> {
                         // the job may well have finished (openpilot restarting can take the connection down): look
                         j.lost = true
@@ -253,7 +257,7 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
             } catch (e: Exception) {
                 // a reboot (or a stop that took the link down) ends the session: that's the job done
                 j.append("\n[${e.message ?: e.javaClass.simpleName}]\n")
-                j.code = if (action == "reboot") 0 else -1
+                j.code = if (j.rebooting) 0 else -1
                 ssh.close()
             } finally {
                 j.done = true
@@ -289,12 +293,20 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
         }
     }
 
-    /** Disruptive jobs wait for the car to stop: the bridge knows from openpilot, the page from the car's bus. */
-    private fun refuseIfMoving(d: Device, pageSpeed: Double) {
-        if (pageSpeed > MOVING_MS) throw ApiError(409, "not while the car is moving")
+    /** Disruptive jobs wait while openpilot steers or drives the speed, and while moving with the car's own ACC on
+     *  (busyReason in comma.js, busy_reason in the bridge): the page says what the HUD shows, the bridge what openpilot
+     *  does now. A bridge too old to say (no busy) or out of reach while moving: not while moving, as before. The comma
+     *  checks again just before it reboots (actions.sh wait_idle). */
+    private fun refuseIfBusy(d: Device, pageSpeed: Double, pageBusy: String) {
+        if (pageBusy.isNotBlank()) throw ApiError(409, "not while $pageBusy")
         val st = Probe.request(d.host, d.port, "GET", "/api/status", timeoutMs = 3000)
-        val moving = st?.takeIf { it.first == 200 }?.let { runCatching { JSONObject(it.second).optBoolean("moving") }.getOrNull() }
-        if (moving == true) throw ApiError(409, "not while the car is moving")
+            ?.takeIf { it.first == 200 }?.let { runCatching { JSONObject(it.second) }.getOrNull() }
+        val moving = pageSpeed > MOVING_MS || st?.optBoolean("moving") == true
+        if (st != null && st.has("busy")) {
+            if (!st.isNull("busy")) throw ApiError(409, "not while ${st.optString("busy")}")
+        } else if (moving) {
+            throw ApiError(409, "not while the car is moving: the comma's ${if (st == null) "bridge can't be reached" else "software is too old"} to say whether it's engaged")
+        }
     }
 
     private data class Action(val title: String, val disturbs: Boolean, val timeoutMs: Long = 120_000, val needs: Set<String> = emptySet())
@@ -304,20 +316,22 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
         private const val SSH_CHECK_MS = 15_000L
         private const val MAX_JOB_OUTPUT = 512 * 1024
         private const val MOVING_MS = 1.0
+        private const val REBOOTING = "rebooting the comma"   // actions.sh's last line before it reboots
         private val BRANCH = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
         private val REPO_URL = Regex("^(https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]+|git@[A-Za-z0-9.-]+:[A-Za-z0-9._~/-]+)$")
         private val ACTIONS = mapOf(
             "start" to Action("Start the driving software", true),
             "stop" to Action("Stop the driving software", true),
             "restart" to Action("Restart the driving software", true),
-            "reboot" to Action("Reboot the comma", true, 30_000),
+            // the jobs that reboot wait for the drive to allow it first (wait_idle, up to 30 min)
+            "reboot" to Action("Reboot the comma", true, 1_900_000),
             "update_check" to Action("Check for an update", false, 30_000),
-            "update_download" to Action("Download the update", false, 30_000),
+            "update_download" to Action("Download and install the update", true, 3_200_000),
             "fetch" to Action("Fetch from origin", false, 180_000),
-            "pull" to Action("Pull the branch", true, 600_000),
-            "branch" to Action("Switch to", true, 900_000, setOf("branch")),
-            "install" to Action("Install", true, 1_800_000, setOf("branch", "url")),
-            "restore" to Action("Restore the previous install", true, 120_000),
+            "pull" to Action("Pull the branch", true, 2_400_000),
+            "branch" to Action("Switch to", true, 2_700_000, setOf("branch")),
+            "install" to Action("Install", true, 3_600_000, setOf("branch", "url")),
+            "restore" to Action("Restore the previous install", true, 1_900_000),
             "panda_build" to Action("Build the panda firmware", true, 900_000),
             "panda_flash" to Action("Build and flash the panda", true, 900_000),
             "panda_recover" to Action("Recover the panda (DFU)", true, 900_000),

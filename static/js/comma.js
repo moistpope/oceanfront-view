@@ -59,7 +59,19 @@ export class CommaPanel {
     return j;
   }
 
-  /** The car's speed (m/s) as the HUD has it: the app refuses disruptive jobs above walking pace. */
+  /** Why a comma job (a reboot, an update) must wait now, or null: never while openpilot steers or drives the speed
+   *  (Autospeed), and while moving not with the car's own ACC on either, since a reboot hands the ADAS's bus back to
+   *  the car's wiring and takes it again (either relay switch could drop the ACC at speed). The app's own update only
+   *  needs openpilot let go (reboot false). The bridge (busy_reason) and actions.sh (wait_idle) hold the same rule. */
+  busyReason(reboot = true) {
+    const op = this.app.state && this.app.state.op, cc = op && op.carControl, cs = op && op.carState;
+    if (cc && cc.latActive) return `${this.pilot} is steering`;
+    if (cc && cc.longActive) return 'Autospeed is driving the speed';
+    if (reboot && this.speed() > 1 && cs && cs.cruise && cs.cruise.enabled) return 'the car\'s ACC is on';
+    return null;
+  }
+
+  /** The car's speed (m/s) as the HUD has it. */
   speed() {
     const st = this.app.state;
     const cs = st && st.op && st.op.carState, v = st && st.fisker && st.fisker.vehicle;
@@ -235,7 +247,7 @@ export class CommaPanel {
 
     const ok = this.sshOk;
     c.append(el('div.section', el('h3', this.pilot === 'the driving software' ? 'Driving software' : this.pilot),
-      el('p.desc', `Not while the car is moving. A restart takes ${this.pilot} down for half a minute or so.`),
+      el('p.desc', `Not while ${this.pilot} steers or drives the speed, nor while moving with the car's ACC on. A restart takes ${this.pilot} down for half a minute or so.`),
       el('div.btns',
         this.jobButton('Start', 'start', {}, null, !ok),
         this.jobButton('Stop', 'stop', {}, `Stop ${this.pilot}? It stays off until started again or the comma restarts.`, !ok),
@@ -542,7 +554,7 @@ export class CommaPanel {
       el('p.desc', `Switch the install to another branch of ${g.remote ? g.remote.replace(/^(https?:\/\/|git@)[^/:]+[/:]/, '').replace(/\.git$/, '') : 'its repository'}. The updater is pointed at it too.`),
       branchIn, datalist,
       this.branches ? el('p.desc', `${this.branches.length} branches on the remote`) : null,
-      restartBox('branchRestart', () => `Restart ${this.pilot}${(this.branchDraft || '').trim() ? ' on ' + this.branchDraft.trim() : ''} when done`),
+      restartBox('branchRestart', () => `Reboot the comma${(this.branchDraft || '').trim() ? ' onto ' + this.branchDraft.trim() : ''} when done`),
       el('div.btns',
         this.button('List branches', async () => { this.branches = (await this.call('GET', '/branches')).branches; }),
         this.jobButton('Switch', 'branch', () => ({ branch: branchIn.value.trim(), restart: this.branchRestart.checked }),
@@ -587,12 +599,12 @@ export class CommaPanel {
         el('span', 'Last check'), el('span', p.LastUpdateTime || '—')),
       el('div.btns',
         this.jobButton('Check', 'update_check'),
-        this.jobButton('Download', 'update_download'),
+        this.jobButton('Download & install', 'update_download', { restart: true }, 'Download the update and reboot the comma onto it?'),
         p.UpdateAvailable === '1' ? this.jobButton('Reboot to install', 'reboot', {}, 'Reboot the comma to install the update?', false, '.primary') : null),
       el('h4', 'Git'),
       el('p.desc', 'Update\'s two steps on their own: Fetch only looks for new commits (nothing on the comma changes); Pull brings them in ' +
         '(fast-forward only, with its submodules).'),
-      restartBox('pullRestart', `Restart ${this.pilot} after pulling`),
+      restartBox('pullRestart', 'Reboot the comma after pulling'),
       el('div.btns', this.jobButton('Fetch', 'fetch'),
         this.jobButton('Pull', 'pull', () => ({ restart: this.pullRestart.checked }), 'Pull the latest of this branch into the comma\'s install?'))));
 
@@ -613,7 +625,7 @@ export class CommaPanel {
       onkeydown: e => { if (e.key === 'Enter') run.click(); } });
     const run = this.jobButton('Run', 'exec', () => ({ cmd: cmd.value }), null, false, '.primary');
     c.append(el('div.section', el('h3', 'Command'),
-      el('p.desc', 'Runs on the comma over SSH; its output shows above. Not while the car is moving.'),
+      el('p.desc', `Runs on the comma over SSH; its output shows above. Not while ${this.pilot} steers or drives the speed, nor while moving with the car's ACC on.`),
       cmd, el('div.btns', run,
         ...[['Disk', 'df -h /data'], ['Panda', 'python3 -c "from panda import Panda; [print(s, Panda(s).health()) for s in Panda.list()]"'],
           ['Network', 'ip -br addr'], ['dmesg', 'dmesg | tail -n 60'], ['Params', 'ls /data/params/d']]
@@ -664,7 +676,7 @@ export class CommaPanel {
         .map(a => pv.submodules.includes(a.area) ? `${a.area} (new version)` : `${a.area} (${a.files} file${a.files > 1 ? 's' : ''})`).join(', ') +
         (pv.areas.length > 12 ? `, and ${pv.areas.length - 12} more` : '') + '.'));
     }
-    if (!pv.prebuilt) sec.append(el('p.desc', `${this.Pilot} is built on the comma, so the restart rebuilds what changed: that can take a few minutes.`));
+    if (!pv.prebuilt) sec.append(el('p.desc', `${this.Pilot} is built on the comma, so the reboot rebuilds what changed: that can take a few minutes.`));
     if (pv.ahead) {
       sec.append(el('div.banner', `The comma also has ${pv.ahead} commit${pv.ahead > 1 ? 's' : ''} of its own that ${pv.upstream} doesn't. ` +
         'Update only moves forward, so it will stop without changing anything; Switch branch below replaces the install with the remote\'s.'));
@@ -672,7 +684,8 @@ export class CommaPanel {
     sec.append(el('div.btns',
       this.jobButton(`Update (${n})`, 'pull', () => { this.preview = null; return { restart: true }; }, null, false, '.primary'),
       cancel));
-    sec.append(el('p.desc', `Update pulls them in and restarts ${this.pilot}. Not while driving.`));
+    sec.append(el('p.desc', `Update pulls them in and reboots the comma onto them, once ${this.pilot} isn't steering or driving the speed ` +
+      '(and, while moving, the car\'s ACC is off).'));
     return sec;
   }
 
@@ -684,7 +697,7 @@ export class CommaPanel {
         const q = typeof ask === 'function' ? ask() : ask;
         if (q && !confirm(q)) return;
         try {
-          const j = await this.call('POST', '/jobs', { action, speed: this.speed(), ...a });
+          const j = await this.call('POST', '/jobs', { action, speed: this.speed(), busy: this.busyReason() || '', ...a });
           this.job = { ...j, output: '', offset: 0 };
           this.rerender();
           this.followJob();
