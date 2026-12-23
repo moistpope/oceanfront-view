@@ -57,7 +57,7 @@ export class FrameMeter {
       const sorted = w.intervals.sort((a, b) => a - b), median = sorted[sorted.length >> 1];
       this.stats = { fps, worst: w.worst, median, work: w.work / w.frames, calls: r.calls, tris: r.triangles };
       // a page the browser calls hidden may be throttled (a covered window): not slow, so auto waits
-      if (this.app.settings.renderScale === 'auto' && !document.hidden) this._auto(fps, median, now);
+      if (this.app.settings.renderScale === 'auto' && !document.hidden && !this.app.worldPaused) this._auto(fps, median, now);
     }
     this._reset(now);
     this._show();

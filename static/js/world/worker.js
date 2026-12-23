@@ -15,6 +15,8 @@
 //                                                    buses) or 'adas' (the comma's ADAS bus); [] for none
 //               {type:'calibration', on}             the world model's measured sensor calibration on/off
 //               {type:'position', source}            where the pose's fixes come from: 'car' (the TBOX) or 'device' (below)
+//               {type:'view', world}                 whether the 3D view is drawn (false: the maximised camera covers it, and
+//                                                    the map's roads layer, only drawn there, isn't rebuilt)
 //               {type:'location', t, fix}            a fix from the screen's own location, through the Android app
 //                                                    ({lat, lon, acc, speed, bearing, fixT}, fixT and t on the Date.now()/1000 clock)
 // Messages out: {type:'state', data}                 the comma's own snapshot (replay, or no car buses)
@@ -105,7 +107,8 @@ let rawNext = 0;
 let calibrationOn = true;
 let positionSource = 'car';
 let early = [];
-let commaWant = null;        // what the bridge was last asked for on its bus 0 (null: everything)
+let commaWant = null;
+let roadsLayerOn = true;     // the 3D view is drawn (msg 'view')        // what the bridge was last asked for on its bus 0 (null: everything)
 
 self.onmessage = (ev) => {
   const msg = ev.data;
@@ -116,6 +119,7 @@ self.onmessage = (ev) => {
       builder.map.setOs(osFetch);
       builder.setCalibration(calibrationOn);
       builder.setPositionSource(positionSource);
+      builder.setRoadsLayer(roadsLayerOn);
       if (msg.ibusDbc) {
         local = new StateBuilder(addCommaOnly(new DBC(msg.ibusDbc), builder.world.dbc), msg.radarDbc ? new DBC(msg.radarDbc) : null,
           { gearMsg: 0x234, staleS: LOCAL_STALE_S, mapData: new MapData(fetchTile, fetchFeatures, fetchPrefetch, fetchWays) });
@@ -123,6 +127,7 @@ self.onmessage = (ev) => {
         local.map.setOs(osFetch);
         local.setCalibration(calibrationOn);
         local.setPositionSource(positionSource);
+        local.setRoadsLayer(roadsLayerOn);
         local.setBrand('fisker');
         merge = new CommaMerge(local);
         setInterval(() => { if (Date.now() / 1000 - localPostT > LOCAL_GAP_S) localTick(); }, 1000 / LOCAL_HZ);   // merged ticks post their own
@@ -164,6 +169,11 @@ self.onmessage = (ev) => {
       osFetch = msg.on ? makeOsFetch(String(msg.key || '').trim(), Number(msg.cap) || 5000) : null;
       if (builder && builder.map) builder.map.setOs(osFetch);
       if (local && local.map) local.map.setOs(osFetch);
+    } else if (msg.type === 'view') {
+      const on = msg.world !== false;
+      if (builder) builder.setRoadsLayer(on);
+      if (local) local.setRoadsLayer(on);
+      roadsLayerOn = on;
     } else if (msg.type === 'mapPrefetch') {
       prefetchKm = Number(msg.km) || 0;
       if (builder && builder.map) builder.map.setPrefetchKm(prefetchKm);

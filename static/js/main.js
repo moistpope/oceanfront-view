@@ -30,7 +30,7 @@ const DEFAULTS = {
   showTracks: true, showRadar: false, radarAllTracks: false, showLowConf: false, showObjectStats: false, objectMode: 'world',
   laneHeadingSign: 1, laneCurvatureSign: 1, objectHeadingSign: 1, laneConfThreshold: LANE_CONF_THRESHOLD,
   showFps: true, renderScale: 'auto', showMusic: true, showNav: true, demoInfotainment: false, demoCarState: false, carDemo: false,
-  calibration: true, mapPrefetchKm: 25, mapSource: 'auto', osKey: '', osCap: 5000, positionSource: 'car', systemBars: false, roadcam: 'mirror', groundStyle: 'perforated', egoSurface: 'auto',
+  calibration: true, mapPrefetchKm: 25, mapSource: 'auto', osKey: '', osCap: 5000, positionSource: 'car', systemBars: false, roadcam: 'mirror', roadcamMax: false, groundStyle: 'perforated', egoSurface: 'auto',
   camOverlays: { lanes: true, edges: true, path: true, lead: true, objects: true, pathEngagedOnly: true, planColor: true,
     stopLine: true, gap: true, leadInfo: true, radar: true, takeover: true },
   layout: 'auto', drum: false, driverSide: 'auto',
@@ -138,7 +138,7 @@ class App {
       const state = mock ? mock.state : this.liveState(), settings = mock ? mock.settings : this.settings;
       try { this.vehicle.update(state, mock ? 0 : now - this.lastStateAt, dt); } catch (e) { this.reportError(e); }
       try { if (mock) this.scene.update(state, settings); } catch (e) { this.reportError(e); }
-      try { this.scene.frame(dt, this.vehicle); } catch (e) { this.reportError(e); }
+      try { if (!this.worldPaused) this.scene.frame(dt, this.vehicle); } catch (e) { this.reportError(e); }
       try { this.roadcam.frame(); } catch (e) { this.reportError(e); }
       try { this.car.frame(dt); } catch (e) { this.reportError(e); }
       try { if (state) this.hud.update(state, settings, this.vehicle); } catch (e) { this.reportError(e); }
@@ -148,6 +148,20 @@ class App {
     };
     requestAnimationFrame(loop);
     setInterval(() => this.watchdog(), 1000);
+  }
+
+  /**
+   * The maximised camera (roadcam.js) covers the 3D view: it's blacked out and not drawn, and the worker stops
+   * building the map's roads layer, which only the 3D view uses. The HUD's cards and the world model carry on.
+   * Back on, the next frame draws the latest state and the roads are rebuilt where the car is now.
+   */
+  setWorldPaused(on) {
+    on = !!on;
+    if (on === !!this.worldPaused) return;
+    this.worldPaused = on;
+    document.documentElement.classList.toggle('worldpaused', on);
+    this.applyTheme();
+    if (this.worker) this.worker.postMessage({ type: 'view', world: !on });
   }
 
   reportError(e) {
@@ -195,7 +209,8 @@ class App {
   applyTheme() {
     const t = this.settings.theme;
     const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    // the HUD's cards in their dark look over the maximised camera's black screen, whatever the 3D view's theme
+    document.documentElement.dataset.theme = dark || this.worldPaused ? 'dark' : 'light';
     $('meta[name=theme-color]').setAttribute('content', dark ? '#101216' : '#eceef1');
     this.scene.setTheme(dark);
     // the Android app starts in this theme next time (its loading screen and background), see MainActivity
@@ -285,6 +300,7 @@ class App {
     w.postMessage({ type: 'mapPrefetch', km: Number(this.settings.mapPrefetchKm ?? 25) });
     this.postOs(w);
     w.postMessage({ type: 'position', source: this.settings.positionSource });
+    if (this.worldPaused) w.postMessage({ type: 'view', world: false });
     const text = (path, required) => fetch(path, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.text(); })
       .catch(e => { if (required) throw e; return null; });
     const load = () => Promise.all([text('/dbc/fisker_ocean_adas_world.dbc', true), text('/dbc/fisker_ocean_mrr.dbc', false), text('/dbc/fisker_ocean_ibus.dbc', false)])
