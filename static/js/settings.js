@@ -303,7 +303,7 @@ export class Settings {
     }
     body.append(el('div.section', el('div.rows',
       // Fisker Autospeed: openpilot's speed control through the car's ACC; off = the car's own ACC drives
-      typeof p.FiskerAutospeed === 'boolean' && el('div.row', el('div.lbl', el('b', 'Autospeed (experimental)'),
+      typeof p.FiskerAutospeed === 'boolean' && el('div.row', el('div.lbl', el('b', 'Autospeed'),
         el('small', 'With ACC engaged, sunnypilot controls speed through the car\'s ACC. Off = the car\'s own ACC. Switches at once, even while driving.')),
         this.app.switch(p.FiskerAutospeed, v => put({ FiskerAutospeed: v }))),
       el('div.row', el('div.lbl', el('b', 'Use metric units'), el('small', 'Device-wide setting; the HUD follows the cluster unit when available.')),
