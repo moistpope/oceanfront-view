@@ -83,6 +83,7 @@ export class StateBuilder {
     this.map = mapData;
     this.matcher = mapData ? new MapMatcher(mapData) : null;
     this._roads = null;   // {version, cx, cy, mapVersion, layer}
+    this._roadsOn = true; // the 3D view draws the roads layer (off while the maximised camera covers it)
     this._roadsSeq = 0;   // layer versions count on across resets: a layer built in an old pose frame must never pass for a new one
     this.services = {};
     this.serviceT = {};
@@ -277,11 +278,16 @@ export class StateBuilder {
     if (!this.map.ensure(lat, lon, now)) return { loading: true, tiles: this.map.loaded };
     const m = this.matcher.update(p, Math.abs(this.pose.v), now, { w: this.pose.w, turn: this._turn(now) });
     const out = m === null ? { loading: false, tiles: this.map.loaded } : { ...m, tiles: this.map.loaded };
-    const fresh = this._roadsLayer(p[0], p[1]);
+    if (!this._roadsOn && !this._roads) return out;   // nothing built yet, and nothing to draw it on
+    const fresh = this._roadsOn && this._roadsLayer(p[0], p[1]);
     out.roadsVersion = this._roads.version;
     if (fresh) out.roads = this._roads.layer;
     return out;
   }
+
+  /** Whether the roads layer is kept up to date: off while nothing draws it; back on, it's rebuilt where the car is
+   *  once it's 40 m from where it was last built (the page kept the last one). */
+  setRoadsLayer(on) { this._roadsOn = !!on; }
 
   /** Remember the turn indicator (the BCM's lamp outputs flash, so it is latched for a second). */
   _indicator(now, fisker) {

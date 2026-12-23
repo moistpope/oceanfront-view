@@ -76,9 +76,16 @@ html.lowfx .card, html.lowfx .viewdock button.icon, html.lowfx .viewmenu { backg
 .roadcam-resize { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; cursor: nwse-resize; }
 .roadcam-resize::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 16px; height: 16px; border-right: 3px solid rgba(255, 255, 255, .85);
   border-bottom: 3px solid rgba(255, 255, 255, .85); border-bottom-right-radius: 6px; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .6)); }
-.roadcam-close svg { width: 18px; height: 18px; display: block; }
-.roadcam-cams, .roadcam-close { opacity: 0; pointer-events: none; transition: opacity .2s; }
-.roadcam.controls .roadcam-cams, .roadcam.controls .roadcam-close { opacity: 1; pointer-events: auto; }
+.roadcam-max { position: absolute; top: 8px; right: 52px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(20, 22, 26, .6); color: #fff; padding: 9px; }
+.roadcam-close svg, .roadcam-max svg { width: 18px; height: 18px; display: block; }
+.roadcam-cams, .roadcam-close, .roadcam-max { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.roadcam.controls .roadcam-cams, .roadcam.controls .roadcam-close, .roadcam.controls .roadcam-max { opacity: 1; pointer-events: auto; }
+/* maximised (roadcam.js placeMax): edge to edge, fixed in place, over a black screen where the 3D view was. The 3D
+   canvas and its labels leave the page so the WebView doesn't composite them either */
+.roadcam.max { border-radius: 0; box-shadow: none; cursor: default; }
+.roadcam.max .roadcam-resize { display: none; }
+html.worldpaused #app { background: #000; }
+html.worldpaused #scene, html.worldpaused #olabels { visibility: hidden; }
 .roadcam-resize { opacity: .4; transition: opacity .2s; }
 .roadcam.controls .roadcam-resize { opacity: 1; }
 #olabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }

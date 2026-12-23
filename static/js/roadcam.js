@@ -3,6 +3,9 @@
 // path, lane lines, road edges and leads over it. Mirror: the comma 4's own driving screen, its shape (536 x 240),
 // its camera choice and everything it draws (commaui.js). The window can be dragged and resized in any of them; a
 // tap shows its controls (close, and the style).
+// Maximised (the button beside close, kept in the settings): the picture as big as the screen lets it be, full width
+// where its shape allows, with the 3D view blacked out and paused behind it (main.js setWorldPaused) to spare the
+// screen's CPU and GPU. In a split screen it fits whatever window Android gives the app.
 // The video is H.264 from the comma's livestream encoder, decoded here with WebCodecs; the overlay is drawn
 // here too, onto each frame from the model output computed from that frame (roadcam_geom.js has the maths).
 import { $, iconSvg, setClass, setText } from './util.js';
@@ -44,6 +47,7 @@ export class RoadCam {
     this.screen = new CommaScreen();
     this.lastDrawAt = 0;
     this.isOpen = false;
+    this.maximised = !!app.settings?.roadcamMax;
     this.ws = null;
     this.retry = 0;
     this.decoder = null;
@@ -64,6 +68,8 @@ export class RoadCam {
     }
     $('#roadcam-close').innerHTML = iconSvg('close');
     $('#roadcam-close').addEventListener('click', (e) => { e.stopPropagation(); this.close(); });
+    $('#roadcam-max').addEventListener('click', (e) => { e.stopPropagation(); this.setMaximised(!this.maximised); this.showControls(); });
+    this.markMax();
     this.geo = { ...(app.settings?.roadcamGeo || {}) };
     this.bindDrag();
   }
@@ -85,6 +91,7 @@ export class RoadCam {
   /** Lays the window out from the fractions: size first, then the place within the room that size leaves. */
   place(geo = this.geo) {
     if (!this.isOpen) return;
+    if (this.maximised) { this.placeMax(); return; }
     const b = this.bounds(), clamp01 = (v, d) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
     const g = { x: clamp01(geo.x, 0.5), y: clamp01(geo.y, 0), size: clamp01(geo.size, 1) };
     const w = MIN_WIDTH + g.size * (b.maxW - MIN_WIDTH), h = w / this.aspect;
@@ -92,6 +99,38 @@ export class RoadCam {
     Object.assign(this.root.style, { width: `${Math.round(w)}px`, left: `${Math.round(b.left + g.x * roomX)}px`, top: `${Math.round(b.top + g.y * roomY)}px` });
     this.geo = g;
     this.dirty = true;
+  }
+
+  /**
+   * Maximised: as large as the app's window allows in the picture's shape (the full width unless the window is
+   * wider than the picture). It sits in the room between the drive card and the dock where it fits there, and
+   * moves up into the window's full height only as far as it has to.
+   */
+  placeMax() {
+    const box = this.root.offsetParent?.getBoundingClientRect() || { width: window.innerWidth, height: window.innerHeight };
+    const w = Math.min(box.width, box.height * this.aspect), h = w / this.aspect;
+    const b = this.bounds(), mid = (b.top + b.bottom) / 2;
+    const top = Math.min(Math.max(0, mid - h / 2), Math.max(0, box.height - h));
+    Object.assign(this.root.style, { width: `${Math.round(w)}px`, left: `${Math.round((box.width - w) / 2)}px`, top: `${Math.round(top)}px` });
+    this.dirty = true;
+  }
+
+  /** Maximised or back to the window, kept for next time; the 3D view stops while the picture fills the screen. */
+  setMaximised(on) {
+    this.maximised = !!on;
+    this.app.setSetting?.('roadcamMax', this.maximised);
+    this.markMax();
+    this.place();
+  }
+
+  markMax() {
+    setClass(this.root, 'max', this.maximised);
+    const b = $('#roadcam-max');
+    b.innerHTML = iconSvg(this.maximised ? 'shrink' : 'expand');
+    const label = this.maximised ? 'Back to the small window' : 'Maximise the camera and pause the 3D view';
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    this.app.setWorldPaused?.(this.isOpen && this.maximised);
   }
 
   /** The fractions for a window at (left, top) and `w` wide, kept inside the room. */
@@ -119,7 +158,7 @@ export class RoadCam {
       e.preventDefault();
     });
     this.root.addEventListener('pointermove', (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag || e.pointerId !== drag.id || this.maximised) return;   // maximised: it stays put, a tap still shows the controls
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) < 8) return;
       drag.moved = true;
@@ -154,6 +193,7 @@ export class RoadCam {
     this.isOpen = true;
     this.showControls();
     setClass(this.root, 'hidden', false);
+    this.markMax();
     this.place();   // once it's shown and has a size
     this.markButton();
     this.resetStats();
@@ -167,6 +207,7 @@ export class RoadCam {
     this.isOpen = false;
     setClass(this.root, 'hidden', true);
     this.markButton();
+    this.app.setWorldPaused?.(false);
     this.camStats = null;
     clearTimeout(this.retryTimer);
     const ws = this.ws;
