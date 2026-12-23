@@ -59,6 +59,9 @@ export class CommaPanel {
     return j;
   }
 
+  /** The app's key on a /screen connection's nonce (commaremote.js): {publicKey, signature}. */
+  sign(nonce) { return this.call('POST', '/sign', { nonce }); }
+
   /** Why a comma job (a reboot, an update) must wait now, or null: never while openpilot steers or drives the speed
    *  (Autospeed), and while moving not with the car's own ACC on either, since a reboot hands the ADAS's bus back to
    *  the car's wiring and takes it again (either relay switch could drop the ACC at speed). The app's own update only
@@ -257,7 +260,7 @@ export class CommaPanel {
     this.overlays(c);
   }
 
-  /** What the camera view's Road and Wide styles draw over the picture (Mirror stays as the comma 4 draws it). */
+  /** What the camera view's Road and Wide styles draw over the picture (Mirror stays as the comma draws it). */
   overlays(c) {
     const items = [
       ['lanes', 'Lane lines', 'The model\'s lane lines, brighter the surer it is'],
@@ -276,7 +279,7 @@ export class CommaPanel {
     ];
     const on = { ...DEFAULT_OVERLAYS, ...(this.app.settings.camOverlays || {}) };
     c.append(el('div.section', el('h3', 'Camera view overlays'),
-      el('p.desc', 'What the Road and Wide camera views draw over the picture. Mirror shows the comma 4\'s own screen as it is.'),
+      el('p.desc', 'What the Road and Wide camera views draw over the picture. Mirror shows the comma\'s own screen as it is, and touches on it work the comma.'),
       el('div.rows', items.map(([k, t, d]) => el('div.row', el('div.lbl', el('b', t), el('small', d)),
         this.app.switch(on[k], v => { on[k] = v; this.app.setSetting('camOverlays', { ...on }); }))))));
   }
