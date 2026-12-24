@@ -117,7 +117,7 @@ class LocalServer(
         val method = line.getOrNull(0).orEmpty()
         val target = line.getOrNull(1).orEmpty()
         val path = target.substringBefore('?')
-        if (path == "/ws" || path == "/video" || path.startsWith("/api/")) {
+        if (path == "/ws" || path == "/video" || path == "/screen" || path.startsWith("/api/")) {
             // a plain API call is one request on its own connection: kept alive, the WebView would send its next
             // request down the same pipe, and an /app/ or /map/ call meant for this server would reach the comma
             relay(client, if (path.startsWith("/api/")) closeAfter(head) else head)

@@ -59,20 +59,21 @@ class SshKey(context: Context) {
 
     fun fingerprint(): String? = publicKey()?.let { SshWire.fingerprint(SshWire.ecdsaPublicBlob(it)) }
 
+    /** [data] signed with the key: a DER ECDSA signature over its SHA-256. */
+    fun sign(data: ByteArray): ByteArray = Signature.getInstance("SHA256withECDSA").run {
+        initSign(store().getKey(ALIAS, null) as PrivateKey)
+        update(data)
+        sign()
+    }
+
     /** The key as JSch takes it: it signs in the Keystore. */
     fun identity(): Identity {
         val pub = publicKey() ?: throw IllegalStateException("no SSH key yet")
-        val priv = store().getKey(ALIAS, null) as PrivateKey
         val blob = SshWire.ecdsaPublicBlob(pub)
         return object : Identity {
             override fun setPassphrase(passphrase: ByteArray?) = true
             override fun getPublicKeyBlob() = blob
-            override fun getSignature(data: ByteArray): ByteArray {
-                val s = Signature.getInstance("SHA256withECDSA")
-                s.initSign(priv)
-                s.update(data)
-                return SshWire.ecdsaSignatureBlob(s.sign())
-            }
+            override fun getSignature(data: ByteArray) = SshWire.ecdsaSignatureBlob(sign(data))
             override fun getSignature(data: ByteArray, alg: String) = getSignature(data)
             override fun getAlgName() = SshWire.ECDSA
             override fun getName() = COMMENT

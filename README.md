@@ -35,12 +35,15 @@ and openpilot, and the app manages it over SSH.
 - **Music and navigation:** now-playing and next-turn cards from the head unit, with a turn arrow on the road.
 - **Comma camera:** the comma's camera in a window over the 3D view (drag it anywhere, resize it from its corner, tap
   it for its controls), in one of three styles. **Road** and **Wide**: that camera's whole 16:9 picture with the
-  path, lane lines, road edges and lead drawn over it. **Mirror**: the comma 4's own driving screen, in its 536 x 240
-  shape -- the camera framed the way the comma frames it (and the camera it picks: wide in experimental mode at low
+  path, lane lines, road edges and lead drawn over it. **Mirror**: the comma's own screen, as its UI drew it,
+  menus included, and touches on it work the comma as a finger on it does, driving too (`static/js/commaremote.js`).
+  It comes from the bridge's `/screen` socket, only for an app whose SSH key is on the comma (the Comma tab puts it
+  there by itself, while the car isn't moving). With an older sunnypilot, or in a browser, the mirror is the comma 4's
+  driving screen drawn by the page instead, in its 536 x 240 shape -- the camera framed the way the comma frames it (and the camera it picks: wide in experimental mode at low
   speed), with everything its screen draws: the path and lane lines in the status colours, the curved torque bar, the
   steering wheel and turn intent, the set speed, alerts, the driver monitoring icon, blind spot icons and the
   confidence ball, ported from sunnypilot's `selfdrive/ui/mici/onroad` (`static/js/commaui.js`, with the screen's
-  artwork and fonts in `static/comma/`). It comes from the bridge's `/video` socket (the video button beside the
+  artwork and fonts in `static/comma/`). The video comes from the bridge's `/video` socket (the video button beside the
   camera button turns it on and off): the comma's livestream H.264, decoded by the WebView (WebCodecs), with the
   overlay drawn on each frame from the model output computed from that frame (`static/js/roadcam.js`).
 - **Comma tab:** SSH management of the comma (start/stop openpilot, logs, processes, routes and replay,

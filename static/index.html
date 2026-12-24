@@ -30,8 +30,8 @@
 <div id="app">
   <canvas id="scene"></canvas>
   <div id="olabels" aria-hidden="true"></div>
-  <!-- the comma's camera (roadcam.js): road or wide with the path and lanes, or the comma 4's screen mirrored
-       (commaui.js); a window over the 3D view, moved and resized by dragging, or maximised over a blacked-out 3D view;
+  <!-- the comma's camera (roadcam.js): road or wide with the path and lanes, or the comma's own screen, which takes touches
+       (commaremote.js, commaui.js); a window over the 3D view, moved and resized by dragging, or maximised over a blacked-out 3D view;
        a tap shows the controls -->
   <div id="roadcam" class="roadcam hidden">
     <canvas id="roadcam-canvas"></canvas>
@@ -42,7 +42,7 @@
     <div class="roadcam-cams" role="radiogroup" aria-label="Camera">
       <button data-roadcam="road" role="radio" title="The road camera with the path and lanes">Road</button>
       <button data-roadcam="wide" role="radio" title="The wide camera with the path and lanes">Wide</button>
-      <button data-roadcam="mirror" class="on" role="radio" title="The comma 4's own screen">Mirror</button>
+      <button data-roadcam="mirror" class="on" role="radio" title="The comma's own screen: touch it to work the comma">Mirror</button>
     </div>
   </div>
 

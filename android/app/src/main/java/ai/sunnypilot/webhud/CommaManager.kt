@@ -50,6 +50,7 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
                 sub == "" && method == "GET" -> status(check = true)
                 sub == "/key" && method == "POST" -> { key.create(); status(check = false) }
                 sub == "/key" && method == "DELETE" -> deleteKey()
+                sub == "/sign" && method == "POST" -> sign(JSONObject(body ?: "{}").optString("nonce"))
                 sub == "/authorize" && method == "POST" -> authorize()
                 sub == "/hostkey" && method == "DELETE" -> { ssh.forgetHostKey(); status(check = true) }
                 sub == "/search" && method == "POST" -> { link().searchAgain(); JSONObject().put("ok", true) }
@@ -111,6 +112,17 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
                 else -> e.message ?: e.javaClass.simpleName
             }
         }
+    }
+
+    /**
+     * The key's signature on a nonce from the comma's /screen socket, to show and touch its screen. Only ever a nonce
+     * of the bridge's own form after a fixed text, so it can't be made to sign an SSH login.
+     */
+    private fun sign(nonce: String): JSONObject {
+        if (!SCREEN_NONCE.matches(nonce)) throw ApiError(400, "not a nonce")
+        val line = key.openSsh() ?: throw ApiError(409, "no key yet")
+        val signature = key.sign((SCREEN_PREFIX + nonce).toByteArray())
+        return JSONObject().put("publicKey", line).put("signature", java.util.Base64.getEncoder().encodeToString(signature))
     }
 
     /** Puts the public key on the comma through its bridge, then checks that SSH lets the app in. */
@@ -314,6 +326,8 @@ class CommaManager(private val context: Context, private val link: () -> Link) {
     companion object {
         private const val TAG = "WebHud"
         private const val SSH_CHECK_MS = 15_000L
+        private const val SCREEN_PREFIX = "oceanfront-view comma screen\n"   // webhud screen.py SIGN_PREFIX
+        private val SCREEN_NONCE = Regex("^[0-9a-f]{64}$")
         private const val MAX_JOB_OUTPUT = 512 * 1024
         private const val MOVING_MS = 1.0
         private const val REBOOTING = "rebooting the comma"   // actions.sh's last line before it reboots

@@ -1,8 +1,10 @@
 // The camera view: a window over the 3D view with the comma's camera, from sunnypilot's webhud /video socket
 // (relayed by the app like /ws), in one of three styles. Road and wide: the whole 16:9 picture with the model's
-// path, lane lines, road edges and leads over it. Mirror: the comma 4's own driving screen, its shape (536 x 240),
-// its camera choice and everything it draws (commaui.js). The window can be dragged and resized in any of them; a
-// tap shows its controls (close, and the style).
+// path, lane lines, road edges and leads over it. Mirror: the comma's own screen, menus and all, which takes touches
+// (commaremote.js); it needs no video. Its controls are in a bar below the picture then, which also moves the window,
+// as every touch on the picture is the comma's. Without that (an older comma, a browser) the mirror is the comma 4's
+// driving screen drawn here, its shape (536 x 240), its camera choice and everything it draws (commaui.js). The window
+// can be dragged and resized in any of them; a tap shows its controls (close, and the style).
 // Maximised (the button beside close, kept in the settings): the picture as big as the screen lets it be, full width
 // where its shape allows, with the 3D view blacked out and paused behind it (main.js setWorldPaused) to spare the
 // screen's CPU and GPU. In a split screen it fits whatever window Android gives the app.
@@ -14,6 +16,7 @@ import {
   leadChevron, leadLabel, lineRibbon, modelFor, parseFrame, pathDistance, planMarks, projector,
 } from './roadcam_geom.js';
 import { CommaScreen } from './commaui.js';
+import { CommaRemote, screenPoint } from './commaremote.js';
 
 const MODELS_KEPT = 30;          // 1.5 s of model output, to match frames against
 // A decoded frame waits at most this long for the model output computed from it (it's usually there already).
@@ -33,6 +36,7 @@ const PATH_COLORS = {            // bottom to top (model_renderer.py THROTTLE_CO
 };
 const WIDE_CAM_MAX_SPEED = 5, ROAD_CAM_MIN_SPEED = 10;   // m/s: the comma 4 goes wide in experimental mode below these
 const CONTROLS_MS = 4000;        // a tap shows the controls this long
+const BAR = 44;                  // px: the live mirror's bar of controls, below the picture (app.css .roadcam.live)
 
 export class RoadCam {
   constructor(app) {
@@ -45,6 +49,12 @@ export class RoadCam {
     this.mode = 'mirror';
     this.hud = null;
     this.screen = new CommaScreen();
+    this.remote = new CommaRemote({
+      sign: app.ui?.comma?.inApp ? (nonce) => app.ui.comma.sign(nonce) : null,
+      onState: () => this.onRemote(),
+    });
+    this.live = false;            // the mirror shows the comma's own screen and takes touches for it
+    this.livePicture = null;      // that screen's size, {width, height}
     this.lastDrawAt = 0;
     this.isOpen = false;
     this.maximised = !!app.settings?.roadcamMax;
@@ -84,7 +94,7 @@ export class RoadCam {
     // under the drive card and the frame-rate chip just below it, above the dock
     const below = ['#drive', 'button.fps'].map(q => $(q)).filter(e => e && e.offsetParent).map(e => e.getBoundingClientRect().bottom);
     const top = Math.max(16, ...below.map(b => b - box.top + 12)), bottom = box.height - 96;
-    const maxW = Math.max(MIN_WIDTH, Math.min(box.width - 32, (bottom - top) * this.aspect, 1600));
+    const maxW = Math.max(MIN_WIDTH, Math.min(box.width - 32, (bottom - top - this.bar) * this.aspect, 1600));
     return { left: 16, right: box.width - 16, top, bottom, maxW };
   }
 
@@ -94,9 +104,9 @@ export class RoadCam {
     if (this.maximised) { this.placeMax(); return; }
     const b = this.bounds(), clamp01 = (v, d) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
     const g = { x: clamp01(geo.x, 0.5), y: clamp01(geo.y, 0), size: clamp01(geo.size, 1) };
-    const w = MIN_WIDTH + g.size * (b.maxW - MIN_WIDTH), h = w / this.aspect;
+    const w = MIN_WIDTH + g.size * (b.maxW - MIN_WIDTH), h = w / this.aspect + this.bar;
     const roomX = Math.max(0, b.right - b.left - w), roomY = Math.max(0, b.bottom - b.top - h);
-    Object.assign(this.root.style, { width: `${Math.round(w)}px`, left: `${Math.round(b.left + g.x * roomX)}px`, top: `${Math.round(b.top + g.y * roomY)}px` });
+    Object.assign(this.root.style, { width: `${Math.round(w)}px`, height: `${Math.round(h)}px`, left: `${Math.round(b.left + g.x * roomX)}px`, top: `${Math.round(b.top + g.y * roomY)}px` });
     this.geo = g;
     this.dirty = true;
   }
@@ -108,10 +118,11 @@ export class RoadCam {
    */
   placeMax() {
     const box = this.root.offsetParent?.getBoundingClientRect() || { width: window.innerWidth, height: window.innerHeight };
-    const w = Math.min(box.width, box.height * this.aspect), h = w / this.aspect;
     const b = this.bounds(), mid = (b.top + b.bottom) / 2;
-    const top = Math.min(Math.max(0, mid - h / 2), Math.max(0, box.height - h));
-    Object.assign(this.root.style, { width: `${Math.round(w)}px`, left: `${Math.round((box.width - w) / 2)}px`, top: `${Math.round(top)}px` });
+    const floor = this.live ? b.bottom : box.height;   // the live mirror stays above the dock: that would take its touches
+    const w = Math.min(box.width, (floor - this.bar) * this.aspect), h = w / this.aspect + this.bar;
+    const top = Math.min(Math.max(0, mid - h / 2), Math.max(0, floor - h));
+    Object.assign(this.root.style, { width: `${Math.round(w)}px`, height: `${Math.round(h)}px`, left: `${Math.round((box.width - w) / 2)}px`, top: `${Math.round(top)}px` });
     this.dirty = true;
   }
 
@@ -137,7 +148,7 @@ export class RoadCam {
   fit(left, top, w) {
     const b = this.bounds();
     const size = b.maxW > MIN_WIDTH ? (Math.min(b.maxW, Math.max(MIN_WIDTH, w)) - MIN_WIDTH) / (b.maxW - MIN_WIDTH) : 1;
-    const ww = MIN_WIDTH + size * (b.maxW - MIN_WIDTH), h = ww / this.aspect;
+    const ww = MIN_WIDTH + size * (b.maxW - MIN_WIDTH), h = ww / this.aspect + this.bar;
     const roomX = b.right - b.left - ww, roomY = b.bottom - b.top - h;
     return {
       size,
@@ -147,6 +158,17 @@ export class RoadCam {
   }
 
   bindDrag() {
+    // the live mirror: touches on the picture are the comma's, scaled to its screen
+    const touch = this.remote.touch, at = (e) => screenPoint(e.clientX, e.clientY, this.canvas.getBoundingClientRect());
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.live) return;
+      e.stopPropagation();       // not a drag of the window
+      e.preventDefault();
+      if (e.button === 0 && touch.down(e.pointerId, at(e), e.timeStamp)) this.canvas.setPointerCapture(e.pointerId);
+    });
+    this.canvas.addEventListener('pointermove', (e) => touch.move(e.pointerId, at(e), e.timeStamp));
+    this.canvas.addEventListener('pointerup', (e) => touch.up(e.pointerId, at(e), e.timeStamp));
+    this.canvas.addEventListener('pointercancel', (e) => touch.cancel(e.pointerId));
     // drag the window to move it, or its corner handle to resize it (the top-left corner stays put); a tap that
     // doesn't move shows the controls
     let drag = null;
@@ -180,14 +202,53 @@ export class RoadCam {
   }
 
   /** The window's shape: the comma 4 screen's for the mirror, the camera picture's otherwise. */
-  get aspect() { return this.mode === 'mirror' ? ASPECTS.mirror : ASPECTS.plain; }
+  get aspect() {
+    if (this.mode !== 'mirror') return ASPECTS.plain;
+    return this.live && this.livePicture ? this.livePicture.width / this.livePicture.height : ASPECTS.mirror;
+  }
+
+  get bar() { return this.live ? BAR : 0; }
+
+  /** The comma's screen came or went: the mirror shows it as it is, or draws it from the video. */
+  onRemote() {
+    if (!this.isOpen || this.mode !== 'mirror') return;
+    this.setLive(this.remote.live);
+    if (this.live) this.say(this.remote.state === 'asleep' ? 'The comma’s screen is off. Touch it to wake it.' : '');
+    else if (this.remote.state === 'off' && !this.ws) this.startVideo();
+  }
+
+  setLive(on) {
+    if (on === this.live) return;
+    this.live = on;
+    setClass(this.root, 'live', on);
+    if (on) this.stopVideo();
+    this.place();
+  }
+
+  /** The comma's picture and nothing over it; its shape is the window's. */
+  drawLive(now) {
+    const r = this.remote;
+    r.touch.hold(now);
+    const p = r.picture;
+    if (p && (p.width !== this.livePicture?.width || p.height !== this.livePicture?.height)) {
+      this.livePicture = { width: p.width, height: p.height };
+      this.place();
+    }
+    if (!r.fresh && !this.dirty) return;
+    r.fresh = false;
+    this.dirty = false;
+    const [vw, vh] = this.resize();
+    const ctx = this.ctx;
+    ctx.imageSmoothingQuality = 'high';
+    if (p) ctx.drawImage(p, 0, 0, vw, vh);
+    else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, vw, vh); }
+  }
 
   static get supported() { return typeof window !== 'undefined' && 'VideoDecoder' in window && 'EncodedVideoChunk' in window; }
 
   open(mode = this.mode) {
     this.mode = MODES.includes(mode) ? mode : 'mirror';   // 'auto' from 1.3.2 is the mirror
     this.camera = this.mode === 'mirror' ? this.autoCamera() : this.mode;
-    this.root.style.aspectRatio = String(this.aspect);
     this.markCamera();
     if (this.isOpen) { this.send({ type: 'camera', camera: this.camera }); return; }
     this.isOpen = true;
@@ -196,6 +257,19 @@ export class RoadCam {
     this.markMax();
     this.place();   // once it's shown and has a size
     this.markButton();
+    this.startSource();
+  }
+
+  /** The mirror asks for the comma's own screen first; the video is for the other styles, and for a mirror without it. */
+  startSource() {
+    if (this.mode === 'mirror') {
+      this.remote.start();
+      if (this.remote.state === 'connecting') { this.say('Connecting to the comma…'); return; }
+    }
+    this.startVideo();
+  }
+
+  startVideo() {
     this.resetStats();
     if (!RoadCam.supported) { this.say('This screen can’t decode the camera video (no WebCodecs in its WebView).'); return; }
     this.say('Connecting to the comma…');
@@ -208,6 +282,12 @@ export class RoadCam {
     setClass(this.root, 'hidden', true);
     this.markButton();
     this.app.setWorldPaused?.(false);
+    this.remote.stop();
+    this.setLive(false);
+    this.stopVideo();
+  }
+
+  stopVideo() {
     this.camStats = null;
     clearTimeout(this.retryTimer);
     const ws = this.ws;
@@ -225,9 +305,14 @@ export class RoadCam {
     this.mode = mode;
     this.app.setSetting?.('roadcam', mode);
     this.markCamera();
-    this.root.style.aspectRatio = String(this.aspect);
+    if (mode !== 'mirror') {
+      this.remote.stop();
+      this.setLive(false);
+    }
     this.place();   // the same place and size, in the new shape
     this.setCamera(mode === 'mirror' ? this.autoCamera() : mode);
+    if (mode === 'mirror') this.remote.start();   // the drawn mirror goes on until the comma's screen is here
+    else if (!this.ws) this.startVideo();
   }
 
   /** The comma 4's choice (mici augmented_road_view.py): wide in experimental mode at low speed, with hysteresis. */
@@ -398,6 +483,7 @@ export class RoadCam {
   frame() {
     if (!this.isOpen) return;
     const now = performance.now();
+    if (this.live) { this.drawLive(now); return; }
     const next = this.pick(now);
     if (next) {
       if (this.shown) this.shown.frame.close();
@@ -450,7 +536,7 @@ export class RoadCam {
 
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(this.root.clientWidth * dpr), h = Math.round(this.root.clientHeight * dpr);
+    const w = Math.round(this.canvas.clientWidth * dpr), h = Math.round(this.canvas.clientHeight * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     return [w, h];
   }

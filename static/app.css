@@ -84,6 +84,18 @@ html.lowfx .card, html.lowfx .viewdock button.icon, html.lowfx .viewmenu { backg
    canvas and its labels leave the page so the WebView doesn't composite them either */
 .roadcam.max { border-radius: 0; box-shadow: none; cursor: default; }
 .roadcam.max .roadcam-resize { display: none; }
+/* the comma's own screen in the mirror (commaremote.js): every touch on the picture is the comma's, so the controls
+   have a bar of their own below it (roadcam.js BAR), always there, which moves the window */
+.roadcam.live canvas { height: calc(100% - 44px); cursor: default; }
+.roadcam.live .roadcam-status { top: calc(50% - 22px); pointer-events: none; }
+.roadcam.live .roadcam-cams, .roadcam.live .roadcam-close, .roadcam.live .roadcam-max { opacity: 1; pointer-events: auto; background: none; }
+.roadcam.live .roadcam-cams { left: 4px; bottom: 2px; }
+.roadcam.live .roadcam-cams button { min-width: 48px; }
+.roadcam.live .roadcam-close { top: auto; bottom: 4px; right: 44px; }
+.roadcam.live .roadcam-max { top: auto; bottom: 4px; right: 84px; }
+.roadcam.live .roadcam-resize { opacity: 1; }
+.roadcam.live.max .roadcam-close { right: 8px; }
+.roadcam.live.max .roadcam-max { right: 52px; }
 html.worldpaused #app { background: #000; }
 html.worldpaused #scene, html.worldpaused #olabels { visibility: hidden; }
 .roadcam-resize { opacity: .4; transition: opacity .2s; }
