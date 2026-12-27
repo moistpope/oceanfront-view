@@ -684,8 +684,8 @@ class App {
     this.toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
   }
 
-  switch(checked, onChange) {
-    const input = el('input', { type: 'checkbox', checked, onchange: e => onChange(e.target.checked) });
+  switch(checked, onChange, disabled = false) {
+    const input = el('input', { type: 'checkbox', checked, disabled, onchange: e => onChange(e.target.checked) });
     return el('label.switch', input, el('span'));
   }
 
