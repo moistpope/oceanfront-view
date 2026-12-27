@@ -306,6 +306,10 @@ export class Settings {
       typeof p.FiskerAutospeed === 'boolean' && el('div.row', el('div.lbl', el('b', 'Autospeed'),
         el('small', 'With ACC engaged, sunnypilot controls speed through the car\'s ACC. Off = the car\'s own ACC. Switches at once, even while driving.')),
         this.app.switch(p.FiskerAutospeed, v => put({ FiskerAutospeed: v }))),
+      // Oceans without ACC coded: the VCU's basic cruise engages sunnypilot too (FiskerBasicCruise)
+      typeof p.FiskerBasicCruise === 'boolean' && el('div.row', el('div.lbl', el('b', 'Engage from basic cruise'),
+        el('small', 'For cars without ACC coded: the car\'s basic hold-speed cruise engages sunnypilot. Leave off if your car has ACC. Applies at the next car start.')),
+        this.app.switch(p.FiskerBasicCruise, v => put({ FiskerBasicCruise: v }))),
       el('div.row', el('div.lbl', el('b', 'Use metric units'), el('small', 'Device-wide setting; the HUD follows the cluster unit when available.')),
         this.app.switch(!!p.IsMetric, v => put({ IsMetric: v }))),
     )));
