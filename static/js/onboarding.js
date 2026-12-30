@@ -11,7 +11,7 @@
 // is found on the hotspot and the Comma tab's own connection (comma.js autoConnect) puts the app's key on it; the guide
 // watches that happen, offers to install the fork on a comma that already runs another bridge-carrying fork (the Comma
 // tab's Install job), and ends with checks: the comma's welcome screens, the car's key, the hotspot counted as mobile
-// data, cars without ACC coded (basic cruise), and Autospeed's state.
+// data, cars without ACC coded (basic cruise), and an Autospeed switch (off unless the driver turns it on).
 //
 // It opens by itself once, on a screen that has never shown it and has no comma about; Settings → About and the
 // Comma tab open it again.
@@ -188,7 +188,7 @@ export class Onboarding {
       }
     }
     // only when something shown changed: a new panel would replay its animations
-    const key = JSON.stringify([this.view, this.comma.status, this.comma.info, this.job, this.busy, this.answer,
+    const key = JSON.stringify([this.view, this.comma.status, this.comma.info, this.job, this.busy, this.answer, this.autoAnswer,
       this.searchingSince && Date.now() - this.searchingSince > SLOW_FIND_MS]);
     if (key !== this.shownKey) { this.shownKey = key; this.render(); }
   }
@@ -380,14 +380,20 @@ export class Onboarding {
         : row('todo', 'Hotspot not counted as mobile data', `On ${w.name} the comma would upload drives as it goes (about 190 MB an hour).`,
           el('button.btn.ob-act', { disabled: this.busy, onclick: () => this.setMetered(w.name) }, 'Count it as mobile data')));
     }
-    rows.push(s.autospeed ? row('bad', 'Autospeed is on', 'It is still being tested. Turn it off under Settings → Driving unless you\'re testing it.')
-      : row('ok', 'Autospeed is off', 'It is still being tested; the car\'s own ACC keeps your speed.'));
     b.append(el('ul.ob-checks', rows));
 
     const coded = this.answer !== null ? this.answer : !s.basicCruise;
     b.append(el('div.ob-q', el('b', 'Does your Ocean have adaptive cruise (ACC) coded?'),
       el('small', 'Without it, sunnypilot engages from the car\'s basic cruise instead.'),
       this.app.segmented([['yes', 'Yes, ACC'], ['no', 'No, basic cruise']], coded ? 'yes' : 'no', v => this.setCruise(v === 'yes'))));
+
+    // Autospeed: sunnypilot drives the speed through the car's ACC (FiskerAutospeed); off unless the driver turns it on
+    const auto = this.autoAnswer !== undefined ? this.autoAnswer : s.autospeed;
+    const noAcc = !coded;
+    b.append(el('div.ob-q.ob-row', el('div', el('b', 'Autospeed'),
+      el('small', noAcc ? 'Needs ACC coded.' : 'sunnypilot sets the speed through the car\'s ACC: it slows for bends, traffic and lights and pulls away by itself. ' +
+        'Still being tested: keep your foot ready, and switch it off in Settings → Driving if it misbehaves. Takes effect when the car next starts.')),
+      this.app.switch(auto && !noAcc, v => this.setAutospeed(v), noAcc)));
 
     b.append(el('div.ob-howto', el('b', 'Driving with it'),
       el('ul',
@@ -419,6 +425,21 @@ export class Onboarding {
     }
   }
 
+  async setAutospeed(on) {
+    this.autoAnswer = on;
+    this.render();
+    try {
+      const p = await api('/api/params');
+      if (typeof p.FiskerAutospeed !== 'boolean') { this.app.toast('This comma\'s software has no Autospeed switch'); this.autoAnswer = undefined; this.render(); return; }
+      await api('/api/params', { method: 'PUT', body: { FiskerAutospeed: on } });
+      this.app.toast(on ? 'Autospeed on from the next car start' : 'Autospeed off', 3000);
+    } catch (e) {
+      this.autoAnswer = undefined;
+      this.render();
+      this.app.toast(e.message, 5000);
+    }
+  }
+
   async setCruise(coded) {
     this.answer = coded;
     this.render();
@@ -426,6 +447,7 @@ export class Onboarding {
       const p = await api('/api/params');
       if (typeof p.FiskerBasicCruise !== 'boolean') { this.app.toast('This comma\'s software has no basic-cruise switch'); return; }
       await api('/api/params', { method: 'PUT', body: { FiskerBasicCruise: !coded } });
+      if (!coded) this.autoAnswer = false;   // ignored with basic cruise (needs ACC coded)
       this.app.toast(coded ? 'Engages from ACC' : 'Engages from basic cruise. It takes effect when the car next starts.', 3500);
     } catch (e) {
       this.app.toast(e.message, 5000);
