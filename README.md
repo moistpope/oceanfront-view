@@ -46,6 +46,14 @@ and openpilot, and the app manages it over SSH.
   artwork and fonts in `static/comma/`). The video comes from the bridge's `/video` socket (the video button beside the
   camera button turns it on and off): the comma's livestream H.264, decoded by the WebView (WebCodecs), with the
   overlay drawn on each frame from the model output computed from that frame (`static/js/roadcam.js`).
+- **Set-up guide:** a walkthrough over the HUD (`static/js/onboarding.js`) that opens once on a new screen and from
+  *Settings → About* or the Comma tab. With a comma: fit it, turn on the head unit's hotspot, join it from the comma's
+  set-up screen and give it the fork's install address as custom software (a stock comma has no way in for the app, so
+  the comma installs the fork itself; the address is a Cloudflare Worker, sunnypilot `webhud/relay/installer.js`, that
+  serves comma's installer pointed at the fork). It then watches the comma being found and the app's key going on,
+  offers to install the fork over another bridge-carrying fork, and finishes with checks: the comma's welcome screens,
+  the car's key, the hotspot counted as mobile data, ACC coded or basic cruise, and Autospeed. Without a comma it shows
+  what works from the car alone and what a comma adds.
 - **Comma tab:** SSH management of the comma (start/stop openpilot, logs, processes, routes and replay,
   updates, branch and fork switching, panda firmware).
 - **Bookmarks:** the bookmark button beside the menu marks the moment on the comma, which keeps that stretch of

@@ -215,7 +215,8 @@ export class CommaPanel {
       el('div.btns', this.button('Look again', () => this.call('POST', '/search').then(() => {
         this.app.toast('Looking for the comma');
         [1500, 3500, 7000].forEach(ms => setTimeout(() => this.active && this.refreshStatus(), ms));   // found in a second or two, usually
-      })))));
+      })),
+      d ? null : el('button.btn.primary', { onclick: () => this.app.onboarding.open('fit') }, 'Set up a comma'))));
 
     const k = st.key;
     const keySec = el('div.section', el('h3', 'SSH key'));
