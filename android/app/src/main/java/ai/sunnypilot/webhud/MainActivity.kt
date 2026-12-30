@@ -136,6 +136,27 @@ class MainActivity : Activity(), Link.Listener, Infotainment.Listener, CanBridge
             ui.post { setLocationWanted(on) }
         }
 
+        /** Opens Android's hotspot settings for the set-up guide (onboarding.js); false if this head unit has none to open. */
+        @JavascriptInterface
+        fun openHotspotSettings(): Boolean {
+            val tries = listOf(
+                Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"),
+                Intent("android.settings.TETHER_SETTINGS"),
+                Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS),
+            )
+            for (i in tries) {
+                try {
+                    startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    return true
+                } catch (e: ActivityNotFoundException) {
+                    // the next one
+                } catch (e: SecurityException) {
+                    // the next one
+                }
+            }
+            return false
+        }
+
         /** The secret the page sends with its requests to the app's own API (/app/comma, CommaManager; /app/update, AppUpdater). */
         @JavascriptInterface
         fun appToken(): String = link.comma.token

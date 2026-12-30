@@ -137,4 +137,25 @@ except OSError:
   pass
 out["ips"] = sh("hostname", "-I").split()
 
+# for the set-up guide (onboarding.js): whether the car's key has been read (never the key), the Fisker switches it
+# asks about, and the Wi-Fi the comma is on with whether NetworkManager counts it as metered (a hotspot that isn't
+# lets openpilot upload whole drives over the head unit's mobile data)
+key = param("SecOCKey") or ""
+out["setup"] = {
+  "secocKey": len(key) == 32,
+  "basicCruise": param("FiskerBasicCruise") == "1",
+  "autospeed": param("FiskerAutospeed") == "1",
+  "terms": bool(param("HasAcceptedTerms")),
+  "training": bool(param("CompletedTrainingVersion")),
+}
+try:
+  for line in sh("nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active").splitlines():
+    parts = line.rsplit(":", 2)
+    if len(parts) == 3 and parts[1] == "802-11-wireless":
+      name = parts[0].replace("\\:", ":")
+      out["setup"]["wifi"] = {"name": name, "metered": sh("nmcli", "-g", "connection.metered", "connection", "show", name)}
+      break
+except Exception:
+  pass
+
 print(json.dumps(out))

@@ -14,6 +14,7 @@ import { Settings } from './settings.js';
 import { VehicleState } from './vehicle.js';
 import { RoadCam } from './roadcam.js';
 import { FaultPrompt } from './faultprompt.js';
+import { Onboarding } from './onboarding.js';
 import { Region } from './region.js';
 import { setCountry, currentCountry } from './regional.js';
 
@@ -119,6 +120,8 @@ class App {
     this.carState = new CarState(this);
     this.cmd = new CarCommands(this);   // sending to the car, through the app
     this.faultPrompt = new FaultPrompt(this);   // after a drive with faults, offer to send them to GitHub
+    this.onboarding = new Onboarding(this);   // the set-up guide: a comma's first set-up, or what works without one
+    this.onboarding.firstRun();
     // every frame the app reads on the car's buses also goes to the worker, which keeps the car's own view of the world
     window.addEventListener('webhud:can', (e) => { if (this.worker && Array.isArray(e.detail)) this.worker.postMessage({ type: 'ibus', t: Date.now() / 1000, frames: e.detail }); });
     // the screen's own location, while the position source is 'device' (the app only sends it then)
