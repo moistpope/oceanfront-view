@@ -38,23 +38,26 @@ const POLL_MS = 3000;
 const FIRST_RUN_MS = 12000;    // after the start: long enough for a comma that is about to be found
 const SLOW_FIND_MS = 6 * 60000; // looking this long with nothing found: show what to check
 
+// OceanScape's logo: the sun rising over the sea (camera-view/oceanscape-icon.png)
+export const LOGO = `<svg viewBox="0 0 120 120" aria-hidden="true" class="ob-logo">
+    <circle cx="60" cy="60" r="58" fill="#0c2d48"/>
+    <path d="M40 55 a20 20 0 0 1 40 0 z" fill="#f5a623"/>
+    <path d="M60 24 v7 M40 31 l4 5 M80 31 l-4 5" stroke="#f5a623" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M30 60 h60" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M32 72 q7 -6 14 0 t14 0 t14 0 t14 0" fill="none" stroke="#7fd3ea" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M32 85 q7 -6 14 0 t14 0 t14 0 t14 0" fill="none" stroke="#3ba9c9" stroke-width="4.5" stroke-linecap="round"/>
+  </svg>`;
+
 // Artwork: line drawings in the HUD's colours (currentColor = text, the accent for what matters).
 const ART = {
-  welcome: `<svg viewBox="0 0 240 120" aria-hidden="true">
-    <path class="ob-a-soft" d="M20 96 Q120 8 220 96" fill="none" stroke-width="10" stroke-linecap="round"/>
-    <rect x="86" y="40" width="68" height="34" rx="9" class="ob-a-dev"/>
-    <rect x="94" y="47" width="52" height="20" rx="4" class="ob-a-screen"/>
-    <path d="M104 61 l8 -7 l6 5 l10 -9" class="ob-a-line"/>
-    <path d="M120 74 v10 M108 88 h24" class="ob-a-mute"/>
-    <circle cx="196" cy="36" r="4" class="ob-a-dot"/><circle cx="44" cy="36" r="3" class="ob-a-dot ob-a-d2"/>
-  </svg>`,
+  welcome: LOGO,
   fit: `<svg viewBox="0 0 240 120" aria-hidden="true">
-    <path d="M30 24 H210" class="ob-a-mute"/>
-    <rect x="98" y="28" width="44" height="22" rx="6" class="ob-a-dev"/>
-    <path d="M120 50 C120 70 70 64 70 88" class="ob-a-line"/>
-    <rect x="52" y="86" width="36" height="16" rx="4" class="ob-a-plug"/>
-    <path d="M120 50 C120 70 170 64 170 88" class="ob-a-line ob-a-dash"/>
-    <rect x="152" y="86" width="36" height="16" rx="4" class="ob-a-plug"/>
+    <path d="M18 30 Q60 14 100 22" class="ob-a-mute"/>
+    <rect x="40" y="24" width="34" height="18" rx="5" class="ob-a-dev"/>
+    <path d="M57 42 C60 90 150 40 176 78" class="ob-a-line ob-a-dash"/>
+    <rect x="160" y="72" width="62" height="34" rx="6" class="ob-a-dev"/>
+    <rect x="170" y="80" width="22" height="18" rx="3" class="ob-a-sel"/>
+    <path d="M200 84 h14 M200 92 h10" class="ob-a-mute"/>
   </svg>`,
   hotspot: `<svg viewBox="0 0 240 120" aria-hidden="true">
     <rect x="70" y="40" width="100" height="62" rx="10" class="ob-a-dev"/>
@@ -97,15 +100,15 @@ const ART = {
 // What the HUD has without a comma (the car's IBUS1/IBUS2 through the head unit) and what a comma adds
 // (README: the ADAS bus in full, the radar's private bus, openpilot; merge.js COMMA_ONLY and GATEWAY_COPIES).
 const WITHOUT = [
-  ['Your car in 3D', 'Speed, gear, indicators, lights, doors and the cars your Ocean\'s own camera sees.'],
-  ['The car\'s own assists', 'ACC and lane keeping as the car runs them, with set speed, gap, speed limits and warnings.'],
+  ['Your car in 3D', 'Speed, gear, indicators, lights and doors.'],
   ['Parking sensors', 'The ultrasonic arcs around the car.'],
   ['Map and navigation', 'Roads and lanes, and the next turn from your phone\'s navigation.'],
   ['Energy and music', 'Battery, range, power, and what\'s playing.'],
   ['Car controls', 'Windows, locks, climate, seats, mirrors and lights from the screen.'],
 ];
 const WITH = [
-  ['Hands-on steering assist', 'sunnypilot steers through bends; press East to engage, hold the wheel to take over.'],
+  ['ACC and lane keeping', 'Adaptive cruise, and sunnypilot steering through bends. Press East to engage, hold the wheel to take over.'],
+  ['Assists on screen', 'Set speed, gap, speed limits, warnings and the cars ahead.'],
   ['Radar and openpilot', 'Radar tracks for steadier cars further out, and openpilot\'s path and lane lines.'],
   ['More of the car', 'Steering angle, hands-on sensor, brake pressure and pedal: messages the head unit\'s filters drop.'],
   ['The comma\'s camera', 'Its road view with the path drawn on, or its own screen, which you can touch.'],
@@ -216,7 +219,7 @@ export class Onboarding {
 
   rail(step) {
     return el('nav.ob-rail', { 'aria-label': 'Steps' },
-      el('div.ob-brand', 'Comma set-up'),
+      el('div.ob-brand', el('span.ob-brand-logo', { html: LOGO }), el('span', 'OceanScape', el('small', 'Comma set-up'))),
       STEPS.map(([k, label], i) => el('button.ob-step' + (i === step ? '.on' : i < step ? '.done' : ''), { onclick: () => this.show(k) },
         el('span.ob-num', i < step ? '✓' : String(i + 1)), el('span', label))),
       el('button.ob-link', { onclick: () => this.show('nocomma') }, 'What works without a comma?'));
@@ -260,8 +263,8 @@ export class Onboarding {
     b.append(
       el('h1', 'Fit the comma'),
       el('ol.ob-do',
-        el('li', 'Fit the harness between the car and its front camera, as its own instructions show. If it has the radar lead, connect that too: the radar tracks come through it.'),
-        el('li', 'Mount the comma on the windscreen and plug it into the harness.'),
+        el('li', 'Open the boot. On its right-hand side is the car\'s ADAS computer ("Hydra"): fit the harness board to it, as the harness\'s own instructions show.'),
+        el('li', 'Run the harness\'s USB-C cable up to the windscreen, mount the comma by the rear-view mirror and plug the cable in. That one cable is all the comma needs.'),
         el('li', 'Wake the car (open a door or press the brake). The comma starts by itself. ', el('span.ob-mute', 'Not while it\'s charging: the car stays asleep then, and so does the comma.'))),
       this.nav('welcome', 'hotspot'));
   }
